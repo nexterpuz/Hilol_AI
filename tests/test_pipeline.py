@@ -1585,3 +1585,45 @@ def test_manager_approvals_are_spaced_rescheduled_and_resolved(monkeypatch):
     assert "EditMessageRequest" in c.calls
     assert res["resolved"] == 1 and res["r0"] == ("sent", [55])
     assert res["r1"] == "deleted" and "DeleteScheduledMessagesRequest" in c.calls
+
+
+def test_main_channel_project_stays_on_main_unless_tied_to_a_city(monkeypatch):
+    """«Китобхонлик мактаби»: umumiy e'lon (34243) faqat bosh kanal + lotin; Buxoroga bog'langan e'lon (34073) — Buxoroga."""
+    from sqlalchemy import update
+
+    from app.pipeline import Pipeline
+
+    async def no_ai(*a, **k):
+        return None
+
+    monkeypatch.setattr(ai, "analyze", no_ai)
+    general = ("❗ Эртага дам олиш куни бўлгани учун «Китобхонлик мактаби» лойиҳаси ўтказилмайди.\n\n"
+               "🎉 Конституциянинг 34 йиллиги муборак бўлсин!\n\n@hilolnashr")
+    local = "📣 Бухорода «Китобхонлик мактаби» лойиҳасининг 4-сони бошланди\n\n@hilolnashr"
+    sale = ("🎉 «Тафсири Ҳилол» асари 10% чегирмада!\n\n✨ Бугун «Китобхонлик мактаби» лойиҳасининг навбатдаги сонида суҳбат бўлиб ўтади.\n\n"
+            "❗ Чегирма фақат бугун барча дўконларимизда амал қилади.\n\n@hilolnashr")
+    store, bot = {2401: mk(2401, general), 2402: mk(2402, local), 2403: mk(2403, sale)}, Bot()
+    c = Client(store)
+
+    async def run():
+        await init_db()
+        async with Session() as s:
+            await s.execute(update(Target).values(active=False))
+            s.add_all([Target(name="Hilol Nashr | Buxoro", username="mo_b", mode="auto"),
+                       Target(name="Hilol Nashr | Jizzax", username="mo_j", manager_ids={"7908": "1"}),
+                       Target(name="Hilol Nashr (lotin)", username="mo_lat", mirror=True, latin=True)])
+            await s.commit()
+        p = Pipeline(c, "manba", bot, premium=True)
+        await p.on_new([store[2401]])
+        first = [t for t, _, _ in c.sent if t.startswith("mo_")]
+        await p.on_new([store[2402]])
+        second = [t for t, _, _ in c.sent if t.startswith("mo_")][len(first):]
+        await p.on_new([store[2403]])
+        third = [t for t, _, _ in c.sent if t.startswith("mo_")][len(first) + len(second):]
+        return first, second, third
+
+    first, second, third = asyncio.run(run())
+    assert "mo_b" in third  # barcha do'konlardagi chegirma — loyiha nomi bo'lsa ham filiallarga chiqadi
+    assert first == ["mo_lat"]
+    assert sorted(second) == ["mo_b", "mo_lat"]
+    assert not [m for m in bot.msgs if isinstance(m, tuple) and str(m[2]).startswith("mo_")]

@@ -60,6 +60,9 @@ VACANCY_WORDS = (
     "ишга қабул, ishga qabul, ишга таклиф, ishga taklif"
 )
 DEFAULT_ASK_WORDS = ""  # admin o'zi qo'shadi (panel: Qoidalar)
+# Bosh kanal loyihalari: post biror filialga aniq bog'lanmagan bo'lsa, faqat bosh kanalda (va to'liq nusxa kanalida) qoladi.
+# "Бухорода «Китобхонлик мактаби» бошланди" kabi shaharga tegishli post esa o'sha filialga chiqaveradi.
+DEFAULT_MAIN_ONLY_WORDS = "китобхонлик мактаби, kitobxonlik maktabi"
 # Faqat bosh kanal uchun postlar (vakansiya va h.k.): filiallarga chiqmaydi va hech kimdan so'ralmaydi
 DEFAULT_SKIP_WORDS = (
     "вакансия, vakansiya, ишга қабул, ishga qabul, ишга таклиф, ishga taklif, ариза юбориш, ariza yuborish, "
@@ -446,6 +449,8 @@ class Pipeline:
             branch_words = row.value if row is not None else DEFAULT_BRANCH_WORDS
             row = await s.get(Setting, "event_words")
             event_words = row.value if row is not None else DEFAULT_EVENT_WORDS
+            row = await s.get(Setting, "main_only_words")
+            main_only_words = row.value if row is not None else DEFAULT_MAIN_ONLY_WORDS
             row = await s.get(Setting, "open_text")
             open_text = row.value if row is not None and row.value.strip() else DEFAULT_OPEN_TEXT
             row = await s.get(Setting, "open_text_vodiy")
@@ -542,6 +547,9 @@ class Pipeline:
                     # Yangi nashr yoki "tez kunda": kitob filialga kelgach, menejer o'zi tasdiqlaydi
                     action, reason, quiet, branch = "ask", "Filial tasdig'i kutilmoqda", False, True
                 skip_word = ask_word_in(text, skip_words) or ask_word_in(text, CONDOLENCE_WORDS) or ask_word_in(text, VACANCY_WORDS)
+                if not skip_word and scope == "general" and not fallback.is_discount(text):
+                    # bosh kanal loyihasi, filialga bog'lanmagan (barcha do'konlardagi chegirma bundan mustasno)
+                    skip_word = ask_word_in(text, main_only_words)
                 if skip_word:
                     # Faqat bosh kanal uchun (masalan, vakansiya): filialga chiqmaydi, so'ralmaydi
                     action, reason, quiet, branch, local = "skip", f"Faqat bosh kanal uchun («{skip_word}»)", True, False, False

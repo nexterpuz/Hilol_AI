@@ -29,6 +29,16 @@
 </form>
 </section>
 <section class="card">
+<h2>Bosh kanal loyihalari</h2>
+<div class="muted">Matnida shu nomlardan biri bo'lgan post biror filialga aniq bog'lanmagan bo'lsa, filial kanallariga chiqmaydi va hech kimdan so'ralmaydi — faqat bosh kanalda va to'liq nusxa kanalida qoladi. Post aniq bir shahar yoki do'konga tegishli bo'lsa (masalan «Бухорода «Китобхонлик мактаби» бошланди»), o'sha filialga odatdagidek chiqadi.</div>
+<form method="post" action="/rules/ask-words">
+<input type="hidden" name="kind" value="main_only_words">
+<label for="mwords">Loyihalar nomi</label>
+<div class="row"><input id="mwords" name="words" type="text" value="{{ main_only_words }}" style="flex:1 1 260px">
+<button class="btn primary" type="submit">Saqlash</button></div>
+</form>
+</section>
+<section class="card">
 <h2>Tasdiq talab qiladigan so'zlar</h2>
 <div class="muted">Post matnida shu so'zlardan biri uchrasa, u avtomatik chiqmaydi — sizdan so'raladi. AI ishlasa ham, ishlamasa ham amal qiladi. So'zlarni vergul bilan ajrating; katta-kichik harf farq qilmaydi.</div>
 <form method="post" action="/rules/ask-words">

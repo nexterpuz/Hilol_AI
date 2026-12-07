@@ -819,6 +819,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             brow = await s.get(Setting, "branch_words")
             erow = await s.get(Setting, "event_words")
             srow = await s.get(Setting, "skip_words")
+            mrow = await s.get(Setting, "main_only_words")
             orow = await s.get(Setting, "open_text")
             crow = await s.get(Setting, "closed_text")
             vrow = await s.get(Setting, "open_text_vodiy")
@@ -826,7 +827,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             grow = await s.get(Setting, "approve_gap_hours")
         from .pipeline import (
             DEFAULT_ASK_WORDS, DEFAULT_BRANCH_WORDS, DEFAULT_CLOSED_TEXT, DEFAULT_EVENT_WORDS, DEFAULT_OPEN_TEXT, DEFAULT_OPEN_TEXT_VODIY,
-            DEFAULT_SKIP_WORDS,
+            DEFAULT_SKIP_WORDS, DEFAULT_MAIN_ONLY_WORDS,
         )
 
         return page(
@@ -834,6 +835,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             branch_words=brow.value if brow is not None else DEFAULT_BRANCH_WORDS,
             event_words=erow.value if erow is not None else DEFAULT_EVENT_WORDS,
             skip_words=srow.value if srow is not None else DEFAULT_SKIP_WORDS,
+            main_only_words=mrow.value if mrow is not None else DEFAULT_MAIN_ONLY_WORDS,
             open_text=orow.value if orow is not None and orow.value.strip() else DEFAULT_OPEN_TEXT,
             open_text_vodiy=vrow.value if vrow is not None and vrow.value.strip() else DEFAULT_OPEN_TEXT_VODIY,
             ocr_confirm=not (ocrow is not None and ocrow.value == "0"),
@@ -844,7 +846,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
 
     @app.post("/rules/ask-words")
     async def ask_words_save(request: Request, words: str = Form(""), kind: str = Form("ask_words")):
-        key = kind if kind in ("ask_words", "branch_words", "event_words", "skip_words") else "ask_words"
+        key = kind if kind in ("ask_words", "branch_words", "event_words", "skip_words", "main_only_words") else "ask_words"
         clean = ", ".join(w.strip() for w in words.replace("\n", ",").split(",") if w.strip())
         async with Session() as s:
             row = await s.get(Setting, key)
