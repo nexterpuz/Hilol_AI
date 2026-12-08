@@ -1669,3 +1669,46 @@ def test_schedule_post_on_holiday_uses_holiday_texts(monkeypatch):
     assert sent["hd_n"].startswith("📚 Бугун дам олиш куни бўлишига қарамай, дўконимиз очиқ!") and "17:00" not in sent["hd_n"]
     assert "09:00–18:00" in sent["hd_v"]  # Namangan — Vodiy: yakshanbadan boshqa kunlarda 18:00 gacha
     assert sent["hd_j"].startswith("📚 Бугун дўконимизда дам олиш куни.")
+
+
+def test_sunday_texts_sent_on_holiday_are_edited_to_holiday_texts(monkeypatch):
+    """8-dekabr (seshanba) xato chiqqan "Бугун якшанба…" xabarlari kanalda bayram matniga tahrirlanadi, lotin kanalda lotinda."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import update
+
+    from app import pipeline as pl
+
+    tue = datetime(2026, 12, 8, 3, 5, tzinfo=timezone.utc)
+    monkeypatch.setattr(pl, "now", lambda: tue)
+    c, bot = Client({}), Bot()
+    res = {}
+
+    async def run():
+        await init_db()
+        async with Session() as s:
+            await s.execute(update(Target).values(active=False))
+            n = Target(name="HF-N", username="hf_n", signature_html="@hf_n")
+            v = Target(name="Hilol Nashr | Namangan", username="hf_v", latin=True, latin_style="old")
+            j = Target(name="HF-J", username="hf_j")
+            s.add_all([n, v, j])
+            post = SourcePost(chat_id=CHAT, msg_ids=[2601], text="Бугун қуйидаги дўконларимиз ишлайди:", created_at=tue)
+            s.add(post)
+            await s.flush()
+            s.add_all([
+                Delivery(post_id=post.id, target_id=n.id, status="sent", target_msg_ids=[71], override_text=pl.DEFAULT_OPEN_TEXT),
+                Delivery(post_id=post.id, target_id=v.id, status="sent", target_msg_ids=[72], override_text=pl.DEFAULT_OPEN_TEXT_VODIY),
+                Delivery(post_id=post.id, target_id=j.id, status="sent", target_msg_ids=[73], override_text=pl.DEFAULT_CLOSED_TEXT),
+            ])
+            await s.commit()
+        p = pl.Pipeline(c, "manba", bot, premium=True)
+        res["n"] = await p.fix_holiday_texts()
+        res["again"] = await p.fix_holiday_texts()
+
+    asyncio.run(run())
+    edits = {t: text for t, mid, text, _ in c.edits if t.startswith("hf_")}
+    assert res["n"] == 3 and res["again"] == 0
+    assert edits["hf_n"] == "📚 Бугун дам олиш куни бўлишига қарамай, дўконимиз очиқ!\n\nСиз азизлар учун хизматдамиз.\n\n@hf_n"
+    assert "dam olish kuni boʻlishiga qaramay" in edits["hf_v"] and "09:00–18:00" in edits["hf_v"]
+    assert edits["hf_j"].startswith("📚 Бугун дўконимизда дам олиш куни.")
+    assert all("якшанба" not in t and "yakshanba" not in t for t in edits.values())

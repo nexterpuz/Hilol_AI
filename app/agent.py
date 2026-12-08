@@ -189,6 +189,10 @@ class Agent:
         except Exception:
             log.exception("Bo'sh postlarni tozalab bo'lmadi")
         try:
+            await pipeline.fix_holiday_texts()
+        except Exception:
+            log.exception("Bayram matnlarini tuzatib bo'lmadi")
+        try:
             n = await pipeline.catch_up()
             if n and self.notifier:
                 await self.notifier.say(f"Agent o'chiq turgan paytda bosh kanalga {n} ta post tushgan ekan — ular hozir qayta ishlandi.")

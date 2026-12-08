@@ -1077,6 +1077,55 @@ class Pipeline:
         except Exception:
             log.exception("Rejadagi postni o'chirib bo'lmadi")
 
+    async def fix_holiday_texts(self, days: int = 3) -> int:
+        """Yakshanbadan boshqa kunda chiqqan ish tartibi postlarida "Бугун якшанба…" matni qolib ketgan bo'lsa,
+        kanaldagi xabarni bayram matniga tahrirlaydi (o'chirmaydi). Qaytaradi: nechta xabar tuzatildi."""
+        async with Session() as s:
+            texts = {}
+            for key, default in SCHEDULE_TEXTS.items():
+                row = await s.get(Setting, key)
+                texts[key] = row.value if row is not None and row.value.strip() else default
+            rows = list((await s.execute(
+                select(Delivery, SourcePost).join(SourcePost, SourcePost.id == Delivery.post_id)
+                .where(Delivery.status == "sent", Delivery.override_text.isnot(None), SourcePost.created_at >= now() - timedelta(days=days))
+            )).all())
+            targets = {t.id: t for t in (await s.execute(select(Target))).scalars()}
+        swap = {texts["open_text"]: "holiday_open_text", texts["open_text_vodiy"]: "holiday_open_text_vodiy",
+                texts["closed_text"]: "holiday_closed_text"}
+        fixed = 0
+        for d, post in rows:
+            target = targets.get(d.target_id)
+            key = swap.get(d.override_text)
+            if target is None or key is None or aware(post.created_at).astimezone(TASHKENT).weekday() == 6:
+                continue
+            new = texts[key]
+            if new == d.override_text:
+                continue
+            ids = [i for i in (d.target_msg_ids or []) if i]
+            if not ids:
+                continue
+            d.override_text = new
+            text, ents = finish_text(*compose("", None, post, target, d), target, self.source_handle)
+            try:
+                await self.client.edit_message(target.username, ids[0], text, formatting_entities=ents, link_preview=False)
+            except Exception as e:
+                if "not modified" not in str(e).lower():
+                    log.exception("Bayram matniga tahrirlab bo'lmadi")
+                    continue
+            async with Session() as s:
+                row = await s.get(Delivery, d.id)
+                row.override_text = new
+                await s.commit()
+            fixed += 1
+        if fixed:
+            await db_log("holiday_fix", f"{fixed} ta xabar")
+            if self.notifier:
+                await self.notifier.say(
+                    f"Yakshanbadan boshqa kunda chiqqan {fixed} ta «Бугун якшанба…» xabari filial kanallarida "
+                    "bayram matniga tahrirlandi."
+                )
+        return fixed
+
     async def cleanup_empty_posts(self) -> int:
         """Oldin post deb olingan tizim xabarlari (jonli efir boshlandi/tugadi): kanallarga chiqib ketgan
         bo'sh nusxalar (faqat aloqa bloki) o'chiriladi, kutayotganlari bekor qilinadi. Qaytaradi: nechta kanaldan."""
