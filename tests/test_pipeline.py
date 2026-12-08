@@ -1702,12 +1702,14 @@ def test_sunday_texts_sent_on_holiday_are_edited_to_holiday_texts(monkeypatch):
             ])
             await s.commit()
         p = pl.Pipeline(c, "manba", bot, premium=True)
-        res["n"] = await p.fix_holiday_texts()
-        res["again"] = await p.fix_holiday_texts()
+        await p.fix_holiday_texts()
+        res["first"] = len([e for e in c.edits if e[0].startswith("hf_")])
+        await p.fix_holiday_texts()  # qayta ishga tushganda takror tahrirlanmaydi
+        res["again"] = len([e for e in c.edits if e[0].startswith("hf_")]) - res["first"]
 
     asyncio.run(run())
     edits = {t: text for t, mid, text, _ in c.edits if t.startswith("hf_")}
-    assert res["n"] == 3 and res["again"] == 0
+    assert res["first"] == 3 and res["again"] == 0
     assert edits["hf_n"] == "📚 Бугун дам олиш куни бўлишига қарамай, дўконимиз очиқ!\n\nСиз азизлар учун хизматдамиз.\n\n@hf_n"
     assert "dam olish kuni boʻlishiga qaramay" in edits["hf_v"] and "09:00–18:00" in edits["hf_v"]
     assert edits["hf_j"].startswith("📚 Бугун дўконимизда дам олиш куни.")
