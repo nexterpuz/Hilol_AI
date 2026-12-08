@@ -1189,7 +1189,10 @@ def test_store_schedule_post_sends_open_or_closed_text(monkeypatch):
         return None
 
     monkeypatch.setattr(ai, "analyze", no_ai)
+    from datetime import datetime, timezone
+
     store, bot = {1701: mk(1701, SUNDAY_POST, photo_id=1701)}, Bot()
+    store[1701].date = datetime(2026, 12, 6, 3, 5, tzinfo=timezone.utc)  # yakshanba, 08:05 Toshkent
     c = Client(store)
 
     async def run():
@@ -1259,7 +1262,10 @@ def test_schedule_image_is_read_and_confirmed_by_admin(monkeypatch):
         async def ask_schedule(self, post_id, opened, closed):
             self.msgs.append(("schedule", post_id, sorted(opened), sorted(closed)))
 
+    from datetime import datetime, timezone
+
     store, bot = {1801: mk(1801, "#маълумот\n\n@hilolnashr", photo_id=1801)}, ScheduleBot()
+    store[1801].date = datetime(2026, 12, 6, 3, 5, tzinfo=timezone.utc)  # yakshanba
     c = PhotoClient(store)
     result = {}
 
@@ -1627,3 +1633,39 @@ def test_main_channel_project_stays_on_main_unless_tied_to_a_city(monkeypatch):
     assert first == ["mo_lat"]
     assert sorted(second) == ["mo_b", "mo_lat"]
     assert not [m for m in bot.msgs if isinstance(m, tuple) and str(m[2]).startswith("mo_")]
+
+
+
+def test_schedule_post_on_holiday_uses_holiday_texts(monkeypatch):
+    """Haqiqiy post (8-dekabr, seshanba — Konstitutsiya kuni): "якшанба" so'zi bo'lmagan matnlar chiqadi."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import update
+
+    from app.pipeline import Pipeline
+
+    async def no_ai(*a, **k):
+        return None
+
+    monkeypatch.setattr(ai, "analyze", no_ai)
+    post = ("#маълумот \n\n✔️ Бугун қуйидаги дўконларимиз ишлайди:\n\n– Чорсу;\n– Навоий;\n– Нукус;\n– Наманган; \n"
+            "– Термиз;\n– Қарши;\n– Чирчиқ.\n\nБошқа дўконларимиз дам олади.\n\n📍 Манзилларимиз\n\n@hilolnashr")
+    store, bot = {2501: mk(2501, post)}, Bot()
+    store[2501].date = datetime(2026, 12, 8, 3, 5, tzinfo=timezone.utc)
+    c = Client(store)
+
+    async def run():
+        await init_db()
+        async with Session() as s:
+            await s.execute(update(Target).values(active=False))
+            s.add_all([Target(name="Hilol Nashr | Nukus", username="hd_n"), Target(name="Hilol Nashr | Namangan", username="hd_v"),
+                       Target(name="Hilol Nashr | Jizzax", username="hd_j")])
+            await s.commit()
+        await Pipeline(c, "manba", bot, premium=True).on_new([store[2501]])
+
+    asyncio.run(run())
+    sent = {t: x for t, x, _ in c.sent if t.startswith("hd_")}
+    assert all("якшанба" not in x for x in sent.values())
+    assert sent["hd_n"].startswith("📚 Бугун дам олиш куни бўлишига қарамай, дўконимиз очиқ!") and "17:00" not in sent["hd_n"]
+    assert "09:00–17:00" in sent["hd_v"]  # Namangan — Vodiy
+    assert sent["hd_j"].startswith("📚 Бугун дўконимизда дам олиш куни.")

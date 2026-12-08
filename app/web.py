@@ -820,9 +820,12 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             erow = await s.get(Setting, "event_words")
             srow = await s.get(Setting, "skip_words")
             mrow = await s.get(Setting, "main_only_words")
-            orow = await s.get(Setting, "open_text")
-            crow = await s.get(Setting, "closed_text")
-            vrow = await s.get(Setting, "open_text_vodiy")
+            from .pipeline import SCHEDULE_TEXTS
+
+            sched_texts = {}
+            for key, default in SCHEDULE_TEXTS.items():
+                row_ = await s.get(Setting, key)
+                sched_texts[key] = row_.value if row_ is not None and row_.value.strip() else default
             ocrow = await s.get(Setting, "ocr_confirm")
             grow = await s.get(Setting, "approve_gap_hours")
         from .pipeline import (
@@ -836,11 +839,9 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             event_words=erow.value if erow is not None else DEFAULT_EVENT_WORDS,
             skip_words=srow.value if srow is not None else DEFAULT_SKIP_WORDS,
             main_only_words=mrow.value if mrow is not None else DEFAULT_MAIN_ONLY_WORDS,
-            open_text=orow.value if orow is not None and orow.value.strip() else DEFAULT_OPEN_TEXT,
-            open_text_vodiy=vrow.value if vrow is not None and vrow.value.strip() else DEFAULT_OPEN_TEXT_VODIY,
+            **sched_texts,
             ocr_confirm=not (ocrow is not None and ocrow.value == "0"),
             approve_gap=grow.value if grow is not None and grow.value.strip() else "2",
-            closed_text=crow.value if crow is not None and crow.value.strip() else DEFAULT_CLOSED_TEXT,
             saved=request.session.pop("saved", ""),
         )
 
@@ -879,6 +880,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
     @app.post("/rules/schedule-texts")
     async def schedule_texts_save(
         request: Request, open_text: str = Form(""), open_text_vodiy: str = Form(""), closed_text: str = Form(""),
+        holiday_open_text: str = Form(""), holiday_open_text_vodiy: str = Form(""), holiday_closed_text: str = Form(""),
         ocr_confirm: str = Form(""),
     ):
         async with Session() as s:
@@ -887,7 +889,9 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
                 row.value = "1" if ocr_confirm else "0"
             else:
                 s.add(Setting(key="ocr_confirm", value="1" if ocr_confirm else "0"))
-            for key, value in (("open_text", open_text), ("open_text_vodiy", open_text_vodiy), ("closed_text", closed_text)):
+            for key, value in (("open_text", open_text), ("open_text_vodiy", open_text_vodiy), ("closed_text", closed_text),
+                               ("holiday_open_text", holiday_open_text), ("holiday_open_text_vodiy", holiday_open_text_vodiy),
+                               ("holiday_closed_text", holiday_closed_text)):
                 value = value.replace("\r\n", "\n").strip()  # bo'sh qoldirilsa — standart matn
                 row = await s.get(Setting, key)
                 if row is not None:

@@ -239,6 +239,15 @@ DEFAULT_CLOSED_TEXT = (
     "Шундай экан, дам олиш кунингиз янада мазмунли ўтиши учун камида 30 дақиқангизни китоб мутолаасига бағишланг.\n\n"
     "Яқинларингиз билан мароқли дам олинг!"
 )
+# Yakshanba bo'lmagan dam olish kunlari (bayramlar): "якшанба" so'zisiz matnlar
+DEFAULT_HOLIDAY_OPEN_TEXT = "📚 Бугун дам олиш куни бўлишига қарамай, дўконимиз очиқ!\n\nСиз азизлар учун хизматдамиз."
+DEFAULT_HOLIDAY_OPEN_TEXT_VODIY = DEFAULT_HOLIDAY_OPEN_TEXT + "\n\n🕘 Иш вақтимиз: 09:00–17:00"
+DEFAULT_HOLIDAY_CLOSED_TEXT = DEFAULT_CLOSED_TEXT.replace("Бугун якшанба — дўконимизда дам олиш куни.", "Бугун дўконимизда дам олиш куни.")
+SCHEDULE_TEXTS = {  # panel sozlamasi kaliti -> standart matn
+    "open_text": DEFAULT_OPEN_TEXT, "open_text_vodiy": DEFAULT_OPEN_TEXT_VODIY, "closed_text": DEFAULT_CLOSED_TEXT,
+    "holiday_open_text": DEFAULT_HOLIDAY_OPEN_TEXT, "holiday_open_text_vodiy": DEFAULT_HOLIDAY_OPEN_TEXT_VODIY,
+    "holiday_closed_text": DEFAULT_HOLIDAY_CLOSED_TEXT,
+}
 
 
 def compose(text: str, ents: list | None, post, target, delivery=None):
@@ -451,12 +460,15 @@ class Pipeline:
             event_words = row.value if row is not None else DEFAULT_EVENT_WORDS
             row = await s.get(Setting, "main_only_words")
             main_only_words = row.value if row is not None else DEFAULT_MAIN_ONLY_WORDS
-            row = await s.get(Setting, "open_text")
-            open_text = row.value if row is not None and row.value.strip() else DEFAULT_OPEN_TEXT
-            row = await s.get(Setting, "open_text_vodiy")
-            open_text_vodiy = row.value if row is not None and row.value.strip() else DEFAULT_OPEN_TEXT_VODIY
-            row = await s.get(Setting, "closed_text")
-            closed_text = row.value if row is not None and row.value.strip() else DEFAULT_CLOSED_TEXT
+            texts = {}
+            for key, default in SCHEDULE_TEXTS.items():
+                row = await s.get(Setting, key)
+                texts[key] = row.value if row is not None and row.value.strip() else default
+            # Yakshanba matnlari faqat yakshanba kuni; bayram va boshqa kunlarda — "якшанба" so'zisiz matnlar
+            posted = aware(getattr(msgs[0], "date", None)) or now()
+            prefix = "" if posted.astimezone(TASHKENT).weekday() == 6 else "holiday_"
+            open_text, open_text_vodiy = texts[prefix + "open_text"], texts[prefix + "open_text_vodiy"]
+            closed_text = texts[prefix + "closed_text"]
             row = await s.get(Setting, "ocr_confirm")
             ocr_confirm = not (row is not None and row.value == "0")  # rasmdan o'qilgan ro'yxat avval adminga ko'rsatiladi
             pause_row = await s.get(Setting, "paused")
