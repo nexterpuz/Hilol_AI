@@ -220,7 +220,7 @@ def finish_text(text: str, ents: list | None, target, source_handle: str = SOURC
 # Kirillda saqlanadi; lotin yozuvli kanalda o'z alifbosiga o'giriladi. Panelda (Qoidalar) o'zgartiriladi.
 # Do'konlarning ish vaqti har xil: umumiy matnda vaqt ko'rsatilmaydi
 DEFAULT_OPEN_TEXT = "📚 Бугун якшанба бўлишига қарамай, дўконимиз очиқ!\n\nСиз азизлар учун хизматдамиз."
-# Vodiy do'konlari soat 17:00 gacha ishlaydi
+# Vodiy do'konlari yakshanba kuni soat 17:00 gacha ishlaydi
 DEFAULT_OPEN_TEXT_VODIY = DEFAULT_OPEN_TEXT + "\n\n🕘 Иш вақтимиз: 09:00–17:00"
 VODIY_CITIES = ("наманган", "андижон", "фарғона", "қўқон", "марғилон", "асака")
 
@@ -241,7 +241,8 @@ DEFAULT_CLOSED_TEXT = (
 )
 # Yakshanba bo'lmagan dam olish kunlari (bayramlar): "якшанба" so'zisiz matnlar
 DEFAULT_HOLIDAY_OPEN_TEXT = "📚 Бугун дам олиш куни бўлишига қарамай, дўконимиз очиқ!\n\nСиз азизлар учун хизматдамиз."
-DEFAULT_HOLIDAY_OPEN_TEXT_VODIY = DEFAULT_HOLIDAY_OPEN_TEXT + "\n\n🕘 Иш вақтимиз: 09:00–17:00"
+# Vodiy do'konlari faqat yakshanba 17:00 gacha; boshqa kunlarda 18:00 gacha ishlaydi
+DEFAULT_HOLIDAY_OPEN_TEXT_VODIY = DEFAULT_HOLIDAY_OPEN_TEXT + "\n\n🕘 Иш вақтимиз: 09:00–18:00"
 DEFAULT_HOLIDAY_CLOSED_TEXT = DEFAULT_CLOSED_TEXT.replace("Бугун якшанба — дўконимизда дам олиш куни.", "Бугун дўконимизда дам олиш куни.")
 SCHEDULE_TEXTS = {  # panel sozlamasi kaliti -> standart matn
     "open_text": DEFAULT_OPEN_TEXT, "open_text_vodiy": DEFAULT_OPEN_TEXT_VODIY, "closed_text": DEFAULT_CLOSED_TEXT,

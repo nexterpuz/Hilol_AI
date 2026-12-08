@@ -1667,5 +1667,5 @@ def test_schedule_post_on_holiday_uses_holiday_texts(monkeypatch):
     sent = {t: x for t, x, _ in c.sent if t.startswith("hd_")}
     assert all("якшанба" not in x for x in sent.values())
     assert sent["hd_n"].startswith("📚 Бугун дам олиш куни бўлишига қарамай, дўконимиз очиқ!") and "17:00" not in sent["hd_n"]
-    assert "09:00–17:00" in sent["hd_v"]  # Namangan — Vodiy
+    assert "09:00–18:00" in sent["hd_v"]  # Namangan — Vodiy: yakshanbadan boshqa kunlarda 18:00 gacha
     assert sent["hd_j"].startswith("📚 Бугун дўконимизда дам олиш куни.")
