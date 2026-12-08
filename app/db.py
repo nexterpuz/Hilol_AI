@@ -177,6 +177,42 @@ class StatPost(Base):
 
 
 engine = create_async_engine(settings.database_url)
+
+# ---------- bitta nusxa qulfi ----------
+# Railway yangilanayotganda eski va yangi nusxa bir necha soniya birga ishlaydi. Ikkalasi bitta Telegram
+# sessiyasi bilan ulansa, Telegram sessiyani bekor qiladi. Postgres advisory lock: Telegram'ga faqat qulfni
+# ushlagan nusxa ulanadi; eski nusxa o'chganda (ulanishi yopilganda) qulf o'zi bo'shaydi.
+INSTANCE_LOCK_ID = 727001
+_lock_conn = None
+
+
+async def hold_instance_lock(timeout: float = 600, on_wait=None) -> bool:
+    """Qulfni oladi va jarayon tugaguncha ushlab turadi. SQLite'da (bitta nusxa) darhol True."""
+    import asyncio
+
+    from sqlalchemy import text
+
+    global _lock_conn
+    if _lock_conn is not None or not engine.url.get_backend_name().startswith("postgres"):
+        return True
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while True:
+        conn = await engine.connect()
+        try:
+            got = (await conn.execute(text(f"SELECT pg_try_advisory_lock({INSTANCE_LOCK_ID})"))).scalar()
+        except Exception:
+            await conn.close()
+            raise
+        if got:
+            _lock_conn = conn
+            return True
+        await conn.close()
+        if loop.time() > deadline:
+            return False
+        if on_wait:
+            on_wait()
+        await asyncio.sleep(5)
 Session = async_sessionmaker(engine, expire_on_commit=False)
 
 

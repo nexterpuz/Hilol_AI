@@ -128,6 +128,15 @@ class Agent:
             await self._start(session)
 
     async def _start(self, session: str) -> None:
+        from .db import hold_instance_lock
+
+        def waiting() -> None:
+            self.status = {"connected": False, "error": "Eski nusxa to'xtashi kutilmoqda (yangilanish)…", "starting": True}
+
+        if not await hold_instance_lock(on_wait=waiting):
+            # Boshqa nusxa hali ishlayapti: unga parallel ulanish sessiyani bekor qildiradi
+            self.status = {"connected": False, "error": "Boshqa nusxa hali ishlayapti — Telegram'ga ulanilmadi. Railway'da faqat bitta nusxa qoldiring."}
+            return
         await self.stop()
         client = TelegramClient(StringSession(session), settings.api_id, settings.api_hash)
         try:

@@ -302,3 +302,11 @@ def test_short_event_started_post_goes_only_to_that_city():
     tg = [T(id=1, name="Hilol Nashr | Buxoro", keywords=""), T(id=2, name="Hilol Nashr | Jizzax", keywords="")]
     post = "📣 Бухорода «Китобхонлик мактаби» лойиҳасининг 4-сони бошланди\n\n@hilolnashr"
     assert {d.target_id: d.send for d in analyze(post, tg).decisions} == {1: True, 2: False}
+
+
+def test_instance_lock_is_noop_on_sqlite():
+    import asyncio
+
+    from app.db import hold_instance_lock
+
+    assert asyncio.run(hold_instance_lock(timeout=1)) is True
