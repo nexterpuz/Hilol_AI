@@ -389,13 +389,16 @@ class Pipeline:
         last = max([baseline or 0] + [max(p.msg_ids) for p in known if p.msg_ids])
         recent = await self.client.get_messages(self.source, limit=limit, min_id=last)
         cutoff = now() - timedelta(hours=max_age_hours)
-        fresh = [m for m in recent if m and m.id > last and (getattr(m, "date", None) is None or m.date >= cutoff)]
+        fresh = [m for m in recent if m and m.id > last and (getattr(m, "date", None) is None or m.date >= cutoff)
+                 and not getattr(m, "action", None)]  # tizim xabarlari (jonli efir va h.k.) post emas
         groups: dict = {}
         for m in sorted(fresh, key=lambda m: m.id):
             groups.setdefault(m.grouped_id or f"single-{m.id}", []).append(m)
-        for msgs in groups.values():
+        ordered = list(groups.values())
+        for i, msgs in enumerate(ordered):
             try:
-                await self.on_new(msgs)
+                # Eng oxirgi post odatdagidek chiqadi; undan oldingilar menejerlardan so'raladi
+                await self.on_new(msgs, backlog=i < len(ordered) - 1)
             except Exception:
                 log.exception("catch_up")
         if groups:
@@ -431,7 +434,9 @@ class Pipeline:
         full = [m for m in (around or []) if m and m.grouped_id == gid]
         return sorted(full, key=lambda m: m.id) if len(full) >= len(msgs) else msgs
 
-    async def on_new(self, msgs: list) -> None:
+    async def on_new(self, msgs: list, backlog: bool = False) -> None:
+        """backlog=True: agent uzilib turgan paytda tushgan, eng oxirgisi bo'lmagan post — avtomatik chiqmaydi,
+        filial menejerlaridan so'raladi (to'liq nusxa kanaliga baribir chiqadi)."""
         # Tizim xabarlari ("Live stream started", xabar qadaldi, kanal rasmi o'zgardi): ko'chiriladigan post emas
         msgs = [m for m in msgs if not getattr(m, "action", None)]
         if not msgs:
@@ -584,6 +589,12 @@ class Pipeline:
                         reason += " (rasmdan o'qildi)"
                         if ocr_confirm and action == "send":
                             action = "ask"  # bitta umumiy xabar bilan adminga ko'rsatiladi
+                if backlog and action == "send" and not t.mirror:
+                    # Uzilish paytida tushgan eski post: birdaniga hammasi chiqib ketmasin — menejer hal qiladi
+                    if t.manager_ids:
+                        action, reason, quiet, branch, local = "ask", "Filial tasdig'i kutilmoqda", False, True, "backlog"
+                    else:
+                        action, reason, quiet = "ask", "Agent uzilgan paytda tushgan post: tasdiq kerak", False
                 if t.mirror:
                     # To'liq nusxa kanali: har bir post filtrsiz va so'rovsiz
                     action, reason, quiet, branch, local = "send", "To'liq nusxa kanali", True, False, False

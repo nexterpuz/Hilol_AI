@@ -632,15 +632,16 @@ def test_catch_up_after_downtime(monkeypatch):
         store[i] = m
         return m
 
-    c = Client(store)
+    c, bot = Client(store), Bot()
 
     async def run():
         await init_db()
         async with Session() as s:
             await s.execute(update(Target).values(active=False))
             s.add(Target(name="CU", username="cu_1"))
+            s.add(Target(name="CU-M", username="cu_m", manager_ids={"7909": "1"}))
             await s.commit()
-        p = Pipeline(c, "manba", Bot(), premium=False)
+        p = Pipeline(c, "manba", bot, premium=False)
         p.source_chat_id = chat
         post(9, "Agent ulanishidan oldingi eski post\n\n@hilolnashr")
         first = await p.catch_up()  # yangi manba: boshlang'ich nuqta belgilanadi, eski post ko'chirilmaydi
@@ -652,6 +653,8 @@ def test_catch_up_after_downtime(monkeypatch):
         post(12, "Albom boshi\n\n@hilolnashr", grouped=5)
         post(13, "", grouped=5)
         post(14, "Juda eski post\n\n@hilolnashr", hours_ago=40)
+        live = post(15, "")  # "Live stream started" — tizim xabari, eng oxirgi bo'lsa ham hisobga olinmaydi
+        live.action, live.photo, live.media = NS(), None, None
         second = await p.catch_up()
         third = await p.catch_up()  # takror chaqiruv hech narsa yubormaydi
         return first, second, third
@@ -659,8 +662,13 @@ def test_catch_up_after_downtime(monkeypatch):
     first, second, third = asyncio.run(run())
     sent = [x for x in c.sent if x[0] == "cu_1"]
     assert (first, second, third) == (0, 2, 0)
-    assert len(sent) == 3  # birinchi post + o'tkazib yuborilgan bitta post + bitta albom
+    # birinchi post + uzilishdan keyingi eng oxirgi post (albom); undan oldingisi avtomatik chiqmaydi
+    assert len(sent) == 2
     assert any(isinstance(x[2], list) and len(x[2]) == 2 for x in sent)  # albom butunligicha
+    assert not any("O'chiq paytda" in str(x[1]) for x in c.sent)
+    asks = [m for m in bot.msgs if isinstance(m, tuple)]
+    assert ("local", asks[0][1], "cu_m") in asks or any(m[0] == "local" and m[2] == "cu_m" for m in asks)  # menejerdan so'raldi
+    assert any(m[0] == "ask" for m in asks)  # menejersiz kanal — admindan
     assert not any(w in (x[1] if isinstance(x[1], str) else x[1][0]) for x in sent for w in ("Juda eski", "oldingi eski"))
 
 

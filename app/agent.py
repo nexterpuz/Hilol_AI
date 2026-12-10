@@ -204,7 +204,9 @@ class Agent:
         try:
             n = await pipeline.catch_up()
             if n and self.notifier:
-                await self.notifier.say(f"Agent o'chiq turgan paytda bosh kanalga {n} ta post tushgan ekan — ular hozir qayta ishlandi.")
+                more = (f" Eng oxirgisi kanallarga odatdagidek chiqdi, qolgan {n - 1} tasi filial menejerlaridan so'raldi."
+                        if n > 1 else " U odatdagidek qayta ishlandi.")
+                await self.notifier.say(f"Agent o'chiq turgan paytda bosh kanalga {n} ta post tushgan ekan.{more}")
         except Exception:
             log.exception("O'tkazib yuborilgan postlarni tekshirib bo'lmadi")
         # Akkaunt huquqlarini tekshirish: muammo bo'lsa bosh adminga aytiladi

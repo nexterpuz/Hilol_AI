@@ -196,6 +196,10 @@ class AdminBot:
         elif local == "event":
             intro = "Bu post suhbat, tadbir yoki jonli efirga taklif. Filial kanalingizga ham joylansinmi?"
             why = "Tadbir/efir posti"
+        elif local == "backlog":
+            intro = ("Agent uzilib turgan paytda bosh kanalga tushgan post (undan keyin yangi post ham chiqqan). "
+                     "Kanalingizga hozir, navbat bilan joylansinmi yoki kerak emasmi?")
+            why = "Uzilish paytidagi post"
         elif local == "media":
             names = {"video_note": "dumaloq video", "voice": "ovozli xabar", "audio": "audio"}
             what = names.get((attachment or {}).get("kind"), "dumaloq video yoki audio")
