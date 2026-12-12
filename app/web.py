@@ -117,6 +117,7 @@ EVENT_LABELS = {
     "deleted": "O'chirish sinxronlandi", "account_started": "Akkaunt ulandi", "account_lost": "Akkaunt uzildi",
     "source_changed": "Manba o'zgartirildi", "ai_failed": "AI ishlamadi (zaxira qoidalar)",
     "report_sent": "Hisobot yuborildi", "rating_sent": "Reyting yuborildi", "paused": "Favqulodda to'xtatildi", "resumed": "Davom ettirildi", "recalled": "Post qaytarib olindi", "resend": "Qo'lda yuborildi", "catch_up": "O'tkazib yuborilgan postlar", "admins_changed": "Bot adminlari o'zgartirildi", "ask_managers": "Menejerlardan so'raldi", "stats_failed": "Statistika yig'ilmadi", "delete_ignored": "Noto'g'ri o'chirish signali e'tiborsiz qoldirildi",
+    "bios_applied": "Kanal tavsiflari",
 }
 
 
@@ -942,7 +943,10 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
                       else await agent.pipeline.set_bio(group, gtext))
                 gnote = "guruh ✓" if not gp else f"guruh ✗ ({gp})"
             results.append({"name": i["t"].name, "ok": not problem, "problem": problem, "group": gnote})
-        await db_log("bios_applied", f"{sum(r['ok'] for r in results)}/{len(results)}")
+        failed = "; ".join(f"{r['name']}: {r['problem']}" for r in results if not r["ok"])
+        groups = "; ".join(f"{r['name']}: {r['group']}" for r in results if "✗" in (r["group"] or ""))
+        await db_log("bios_applied", f"{sum(r['ok'] for r in results)}/{len(results)} kanal yangilandi"
+                     + (f". O'zgarmadi — {failed}" if failed else "") + (f". Guruhlar — {groups}" if groups else ""))
         request.session["bio_results"] = results
         return _go("/bios")
 
