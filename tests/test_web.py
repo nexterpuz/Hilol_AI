@@ -608,6 +608,8 @@ def test_rights_page_lists_missing_rights():
     assert "Huquqlarni tekshirish" in c.get("/channels").text
     page = c.get("/channels/rights").text
     assert "Изменение профиля канала" in page and "(1):</strong> RT Navoiy" in page and "@g_rt_ok" in page
+    assert "Ro&#39;yxatni nusxalash" in page or "Ro'yxatni nusxalash" in page
+    assert "RT Navoiy (@rt_no) — post ✓, tahrir ✓, o&#39;chirish ✓, ma&#39;lumot ✗" in page or "RT Navoiy (@rt_no) — post ✓" in page
 
     async def cleanup():
         from sqlalchemy import update

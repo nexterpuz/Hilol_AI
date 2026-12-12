@@ -3,7 +3,16 @@
 <div class="row between"><h1>Agent huquqlari</h1><a class="btn" href="/channels">Orqaga</a></div>
 <div class="muted">Telegram'dan hozir tekshirildi: agent akkaunti har bir filial kanalida va unga biriktirilgan guruhda qaysi huquqqa ega. Huquq berish: kanal → Администраторы → agent akkaunti → kerakli belgini yoqing.</div>
 <section class="card">
-<h2>Xulosa</h2>
+<div class="row between"><h2>Xulosa</h2><button class="btn" type="button" id="copy-rights">Ro'yxatni nusxalash</button></div>
+<textarea id="rights-text" readonly rows="8" hidden>{% macro yn(v) %}{{ "✓" if v else "✗" }}{% endmacro %}Agent huquqlari ({{ rows|length }} ta kanal)
+{% if missing_post %}
+Post joylay olmaydi: {{ missing_post|join(", ") }}{% endif %}{% if missing_info %}
+«Изменение профиля канала» yo'q: {{ missing_info|join(", ") }}{% endif %}{% if missing_group %}
+Guruhda ma'lumotni o'zgartira olmaydi: {{ missing_group|join(", ") }}{% endif %}{% if not missing_info and not missing_post and not missing_group %}
+Barcha kanal va guruhlarda kerakli huquqlar bor.{% endif %}
+
+{% for r in rows %}{{ loop.index }}. {{ r.name }} (@{{ r.username }}) — {% if r.error %}{{ r.error }}{% else %}post {{ yn(r.post) }}, tahrir {{ yn(r.edit) }}, o'chirish {{ yn(r.delete) }}, ma'lumot {{ yn(r.info) }}{% endif %}{% if r.group %}; guruh @{{ r.group.username }}: {% if r.group.error %}{{ r.group.error }}{% else %}admin {{ yn(r.group.admin) }}, ma'lumot {{ yn(r.group.info) }}{% endif %}{% else %}; guruh biriktirilmagan{% endif %}
+{% endfor %}</textarea>
 {% if not missing_info and not missing_post and not missing_group %}<div class="note ok">Barcha kanal va guruhlarda kerakli huquqlar bor.</div>{% endif %}
 {% if missing_post %}<div class="note warn"><strong>Post joylay olmaydi ({{ missing_post|length }}):</strong> {{ missing_post|join(", ") }}</div>{% endif %}
 {% if missing_info %}<div class="note warn"><strong>Kanal tavsifi va rasmini o'zgartira olmaydi — «Изменение профиля канала» yo'q ({{ missing_info|length }}):</strong> {{ missing_info|join(", ") }}</div>{% endif %}
@@ -29,4 +38,15 @@
 </table>
 </div>
 </section>
+<script>
+(() => {
+  const btn = document.getElementById("copy-rights");
+  btn.addEventListener("click", async () => {
+    const box = document.getElementById("rights-text"), text = box.value.trim();
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Nusxalandi ✓"; }
+    catch (e) { box.hidden = false; box.select(); btn.textContent = "Belgilandi — Ctrl+C bosing"; }
+    setTimeout(() => btn.textContent = "Ro'yxatni nusxalash", 2500);
+  });
+})();
+</script>
 {% endblock %}
