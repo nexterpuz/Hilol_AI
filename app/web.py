@@ -863,7 +863,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
     # ---------- kanal tavsiflari ----------
 
     async def _bios():
-        from .pipeline import DEFAULT_BIO_TEMPLATE, DEFAULT_GROUP_BIO_TEMPLATE, GROUP_PREVIEW, default_bio_values, render_bio
+        from .pipeline import DEFAULT_BIO_TEMPLATE, DEFAULT_GROUP_BIO_TEMPLATE, GROUP_PREVIEW, bio_new_latin, default_bio_values, render_bio
 
         async with Session() as s:
             row = await s.get(Setting, "bio_template")
@@ -876,8 +876,8 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             saved = {k: v for k, v in (t.bio_vars or {}).items() if (v or "").strip()}
             values = {**default_bio_values(t), **saved, "kanal": f"@{t.username}"}  # bo'sh maydon aloqa blokidan
             values.pop("guruh", None)  # guruh qo'lda kiritilmaydi: Telegram'dan aniqlanadi
-            text = render_bio(template, {**values, "guruh": GROUP_PREVIEW})
-            items.append({"t": t, "v": values, "text": text, "len": len(text), "gtext": render_bio(gtemplate, values)})
+            text = bio_new_latin(render_bio(template, {**values, "guruh": GROUP_PREVIEW}))
+            items.append({"t": t, "v": values, "text": text, "len": len(text), "gtext": bio_new_latin(render_bio(gtemplate, values))})
         return template, gtemplate, items
 
     @app.get("/bios")
@@ -919,7 +919,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
         if agent is None or agent.pipeline is None:
             request.session["warning"] = "Agent Telegram akkauntga ulanmagan."
             return _go("/bios")
-        from .pipeline import render_bio
+        from .pipeline import bio_new_latin, render_bio
 
         template, gtemplate, items = await _bios()
         results = []
@@ -928,7 +928,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             values = dict(i["v"])
             if group is not None and getattr(group, "username", None):
                 values["guruh"] = f"@{group.username}"  # kanalga biriktirilgan guruh; bo'lmasa "Guruh" qatori tushadi
-            text = render_bio(template, values)
+            text = bio_new_latin(render_bio(template, values))  # har doim yangi lotin alifbosida
             if not text:
                 problem = "tavsif bo'sh"
             elif len(text) > BIO_LIMIT:
@@ -937,7 +937,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
                 problem = await agent.pipeline.set_bio(i["t"].username, text)
             gnote = ""
             if group is not None:
-                gtext = render_bio(gtemplate, values)
+                gtext = bio_new_latin(render_bio(gtemplate, values))
                 gp = ("tavsif bo'sh" if not gtext else f"{len(gtext)} belgi — chegara {BIO_LIMIT}" if len(gtext) > BIO_LIMIT
                       else await agent.pipeline.set_bio(group, gtext))
                 gnote = "guruh ✓" if not gp else f"guruh ✗ ({gp})"

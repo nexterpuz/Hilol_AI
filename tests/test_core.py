@@ -310,3 +310,13 @@ def test_instance_lock_is_noop_on_sqlite():
     from app.db import hold_instance_lock
 
     assert asyncio.run(hold_instance_lock(timeout=1)) is True
+
+
+def test_bio_is_always_new_latin_but_keeps_brand_and_usernames():
+    from app.pipeline import bio_new_latin
+
+    old = "«Hilol nashr» nashriyotining Qo'qon filiali\n\n👥 Guruh: @Hilolnashr_qoqon\n\n📩 Murojaat uchun: @Hilol_Shahar\n\n📞 Telefon: +998 90 939 29 27"
+    assert bio_new_latin(old) == ("«Hilol nashr» naşriyotining Qöqon filiali\n\n👥 Guruh: @Hilolnashr_qoqon\n\n"
+                                  "📩 Murojaat uçun: @Hilol_Shahar\n\n📞 Telefon: +998 90 939 29 27")
+    assert bio_new_latin("«Hilol nashr» нашриётининг Марғилон филиали") == "«Hilol nashr» naşriyotining Marğilon filiali"
+    assert bio_new_latin("Çirçiq filiali") == "Çirçiq filiali"  # allaqachon yangi lotin — o'zgarmaydi

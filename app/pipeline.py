@@ -361,6 +361,18 @@ def _tg_problem(e: Exception) -> str:
     return text
 
 
+def bio_new_latin(text: str) -> str:
+    """Tavsifni to'liq yangi lotinga o'giradi (kirill va eski lotin ham): «Hilol nashr» brendi, @username va havolalar tegilmaydi."""
+    keep = re.compile(r"(@\w+|«[^»]*»|https?://\S+|t\.me/\S+)")
+    out = []
+    for part in keep.split(text or ""):
+        if not part or keep.fullmatch(part):
+            out.append(part)
+        else:
+            out.append(to_new_latin(to_latin(part, [], "new")[0]))
+    return "".join(out)
+
+
 def default_bio_values(target) -> dict:
     """Kanal nomi va aloqa blokidan oldindan to'ldiriladigan qiymatlar: filial, murojaat (👤 @...), telefon (+998 ...)."""
     tpl = re.sub(r"<[^>]+>", "", getattr(target, "template_html", "") or "")
