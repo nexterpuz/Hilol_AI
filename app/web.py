@@ -534,6 +534,19 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             warning=request.session.pop("warning", ""), saved=request.session.pop("saved", ""),
         )
 
+    @app.get("/channels/rights")
+    async def channels_rights(request: Request):
+        if agent is None or agent.pipeline is None:
+            request.session["warning"] = "Agent Telegram akkauntga ulanmagan — huquqlarni tekshirib bo'lmaydi."
+            return _go("/channels")
+        async with Session() as s:
+            targets = [t for t in (await s.execute(select(Target).where(Target.active).order_by(Target.name))).scalars() if not t.mirror]
+        rows = [await agent.pipeline.rights(t) for t in targets]
+        return page(request, "rights.html", rows=rows,
+                    missing_info=[r["name"] for r in rows if not r["info"]],
+                    missing_post=[r["name"] for r in rows if not r["post"]],
+                    missing_group=[r["name"] for r in rows if r["group"] and not r["group"]["info"]])
+
     @app.post("/source")
     async def source_save(request: Request, username: str = Form("")):
         error = await agent.set_source(username)

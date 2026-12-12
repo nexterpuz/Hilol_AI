@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="row between"><h1>Agent huquqlari</h1><a class="btn" href="/channels">Orqaga</a></div>
+<div class="muted">Telegram'dan hozir tekshirildi: agent akkaunti har bir filial kanalida va unga biriktirilgan guruhda qaysi huquqqa ega. Huquq berish: kanal → Администраторы → agent akkaunti → kerakli belgini yoqing.</div>
+<section class="card">
+<h2>Xulosa</h2>
+{% if not missing_info and not missing_post and not missing_group %}<div class="note ok">Barcha kanal va guruhlarda kerakli huquqlar bor.</div>{% endif %}
+{% if missing_post %}<div class="note warn"><strong>Post joylay olmaydi ({{ missing_post|length }}):</strong> {{ missing_post|join(", ") }}</div>{% endif %}
+{% if missing_info %}<div class="note warn"><strong>Kanal tavsifi va rasmini o'zgartira olmaydi — «Изменение профиля канала» yo'q ({{ missing_info|length }}):</strong> {{ missing_info|join(", ") }}</div>{% endif %}
+{% if missing_group %}<div class="note warn"><strong>Guruh tavsifi va rasmini o'zgartira olmaydi ({{ missing_group|length }}):</strong> {{ missing_group|join(", ") }}</div>{% endif %}
+</section>
+<section class="card">
+<div class="scroll">
+<table>
+<thead><tr><th>Kanal</th><th>Admin</th><th>Post joylash</th><th>Tahrirlash</th><th>O'chirish</th><th>Ma'lumotni o'zgartirish</th><th>Biriktirilgan guruh</th></tr></thead>
+<tbody>
+{% macro mark(v) %}{% if v %}<span class="ok">✓</span>{% else %}<span class="danger">✗</span>{% endif %}{% endmacro %}
+{% for r in rows %}
+<tr>
+<td><strong>{{ r.name }}</strong><div class="muted">@{{ r.username }}</div></td>
+{% if r.error %}<td colspan="5" class="danger">{{ r.error }}</td>{% else %}
+<td>{{ mark(r.admin) }}</td><td>{{ mark(r.post) }}</td><td>{{ mark(r.edit) }}</td><td>{{ mark(r.delete) }}</td><td>{{ mark(r.info) }}</td>{% endif %}
+<td>{% if r.group %}@{{ r.group.username }}<div>{% if r.group.error %}<span class="danger">{{ r.group.error }}</span>{% else %}admin {{ mark(r.group.admin) }} · ma'lumot {{ mark(r.group.info) }}{% endif %}</div>{% else %}<span class="muted">biriktirilmagan</span>{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="7" class="muted">Faol filial kanali yo'q.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endblock %}

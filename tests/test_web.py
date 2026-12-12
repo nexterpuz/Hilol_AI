@@ -584,3 +584,36 @@ def test_channel_bios_template_preview_and_apply():
             await s.commit()
 
     asyncio.run(cleanup())
+
+
+def test_rights_page_lists_missing_rights():
+    class RightsPipeline(FakePipeline):
+        async def rights(self, t):
+            ok = t.username == "rt_ok"
+            return {"name": t.name, "username": t.username, "error": "", "admin": True, "post": True, "edit": True,
+                    "delete": True, "info": ok, "group": {"username": "g_" + t.username, "admin": ok, "info": ok, "error": ""}}
+
+    async def seed():
+        from sqlalchemy import update
+
+        await init_db()
+        async with Session() as s:
+            await s.execute(update(Target).values(active=False))
+            s.add_all([Target(name="RT Qo'qon", username="rt_ok"), Target(name="RT Navoiy", username="rt_no")])
+            await s.commit()
+
+    asyncio.run(seed())
+    c = TestClient(create_app(FakeAgent(RightsPipeline())), follow_redirects=False)
+    c.post("/login", data={"username": "admin", "password": "sinov-parol"})
+    assert "Huquqlarni tekshirish" in c.get("/channels").text
+    page = c.get("/channels/rights").text
+    assert "Изменение профиля канала" in page and "(1):</strong> RT Navoiy" in page and "@g_rt_ok" in page
+
+    async def cleanup():
+        from sqlalchemy import update
+
+        async with Session() as s:
+            await s.execute(update(Target).where(Target.username.like("rt_%")).values(active=False))
+            await s.commit()
+
+    asyncio.run(cleanup())

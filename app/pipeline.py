@@ -461,6 +461,32 @@ class Pipeline:
             log.exception("Biriktirilgan guruhni aniqlab bo'lmadi")
             return None
 
+    async def rights(self, target) -> dict:
+        """Agent akkauntining kanal va biriktirilgan guruhdagi huquqlari (Telegram'dan)."""
+        out = {"name": target.name, "username": target.username, "error": "", "admin": False,
+               "post": False, "edit": False, "delete": False, "info": False, "group": None}
+        try:
+            p = await self.client.get_permissions(target.username, "me")
+            creator = bool(getattr(p, "is_creator", False))
+            out.update(admin=bool(p.is_admin) or creator, post=creator or bool(getattr(p, "post_messages", False)),
+                       edit=creator or bool(getattr(p, "edit_messages", False)),
+                       delete=creator or bool(getattr(p, "delete_messages", False)),
+                       info=creator or bool(getattr(p, "change_info", False)))
+        except Exception as e:
+            out["error"] = _tg_problem(e) or str(e)
+            return out
+        g = await self.linked_group(target.username)
+        if g is not None:
+            gi = {"username": getattr(g, "username", None) or getattr(g, "title", ""), "admin": False, "info": False, "error": ""}
+            try:
+                gp = await self.client.get_permissions(g, "me")
+                gc = bool(getattr(gp, "is_creator", False))
+                gi.update(admin=bool(gp.is_admin) or gc, info=gc or bool(getattr(gp, "change_info", False)))
+            except Exception as e:
+                gi["error"] = "agent guruh a'zosi emas" if "participant" in str(e).lower() else (_tg_problem(e) or str(e))
+            out["group"] = gi
+        return out
+
     async def set_photo(self, peer, data: bytes) -> str:
         """Kanal yoki guruh rasmini (avatar) o'zgartiradi."""
         import io
