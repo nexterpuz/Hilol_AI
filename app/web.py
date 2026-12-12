@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -862,26 +862,28 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
     # ---------- kanal tavsiflari ----------
 
     async def _bios():
-        from .pipeline import DEFAULT_BIO_TEMPLATE, default_bio_values, render_bio
+        from .pipeline import DEFAULT_BIO_TEMPLATE, DEFAULT_GROUP_BIO_TEMPLATE, default_bio_values, render_bio
 
         async with Session() as s:
             row = await s.get(Setting, "bio_template")
+            grow = await s.get(Setting, "group_bio_template")
             targets = [t for t in (await s.execute(select(Target).where(Target.active).order_by(Target.name))).scalars() if not t.mirror]
         template = row.value if row is not None and row.value.strip() else DEFAULT_BIO_TEMPLATE
+        gtemplate = grow.value if grow is not None and grow.value.strip() else DEFAULT_GROUP_BIO_TEMPLATE
         items = []
         for t in targets:
             saved = {k: v for k, v in (t.bio_vars or {}).items() if (v or "").strip()}
-            values = {**default_bio_values(t), **saved}  # bo'sh qoldirilgan maydon aloqa blokidan to'ldiriladi
+            values = {**default_bio_values(t), **saved, "kanal": f"@{t.username}"}  # bo'sh maydon aloqa blokidan
             text = render_bio(template, values)
-            items.append({"t": t, "v": values, "text": text, "len": len(text)})
-        return template, items
+            items.append({"t": t, "v": values, "text": text, "len": len(text), "gtext": render_bio(gtemplate, values)})
+        return template, gtemplate, items
 
     @app.get("/bios")
     async def bios(request: Request):
         from .pipeline import BIO_FIELDS, BIO_LIMIT
 
-        template, items = await _bios()
-        return page(request, "bios.html", template=template, items=items, fields=BIO_FIELDS, limit=BIO_LIMIT,
+        template, gtemplate, items = await _bios()
+        return page(request, "bios.html", template=template, gtemplate=gtemplate, items=items, fields=BIO_FIELDS, limit=BIO_LIMIT,
                     saved=request.session.pop("saved", ""), warning=request.session.pop("warning", ""),
                     results=request.session.pop("bio_results", None))
 
@@ -891,12 +893,15 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
 
         form = await request.form()
         async with Session() as s:
-            row = await s.get(Setting, "bio_template")
-            value = str(form.get("template", "")).replace("\r\n", "\n").strip()
-            if row is not None:
-                row.value = value
-            else:
-                s.add(Setting(key="bio_template", value=value))
+            for key, field in (("bio_template", "template"), ("group_bio_template", "gtemplate")):
+                if field not in form:
+                    continue
+                row = await s.get(Setting, key)
+                value = str(form.get(field, "")).replace("\r\n", "\n").strip()
+                if row is not None:
+                    row.value = value
+                else:
+                    s.add(Setting(key=key, value=value))
             for t in (await s.execute(select(Target))).scalars():
                 if f"{t.id}_filial" in form:
                     t.bio_vars = {k: str(form.get(f"{t.id}_{k}", "")).strip() for k in BIO_FIELDS}
@@ -912,18 +917,45 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
         if agent is None or agent.pipeline is None:
             request.session["warning"] = "Agent Telegram akkauntga ulanmagan."
             return _go("/bios")
-        _, items = await _bios()
+        from .pipeline import render_bio
+
+        template, gtemplate, items = await _bios()
         results = []
         for i in items:
-            if not i["text"]:
+            group = await agent.pipeline.linked_group(i["t"].username)
+            values = dict(i["v"])
+            if group is not None and not values.get("guruh") and getattr(group, "username", None):
+                values["guruh"] = f"@{group.username}"  # "Guruh" bo'sh: kanalga biriktirilgan guruhdan
+            text = render_bio(template, values)
+            if not text:
                 problem = "tavsif bo'sh"
-            elif i["len"] > BIO_LIMIT:
-                problem = f"{i['len']} belgi — Telegram chegarasi {BIO_LIMIT}"
+            elif len(text) > BIO_LIMIT:
+                problem = f"{len(text)} belgi — Telegram chegarasi {BIO_LIMIT}"
             else:
-                problem = await agent.pipeline.set_bio(i["t"].username, i["text"])
-            results.append({"name": i["t"].name, "ok": not problem, "problem": problem})
+                problem = await agent.pipeline.set_bio(i["t"].username, text)
+            gnote = ""
+            if group is not None:
+                gtext = render_bio(gtemplate, values)
+                gp = ("tavsif bo'sh" if not gtext else f"{len(gtext)} belgi — chegara {BIO_LIMIT}" if len(gtext) > BIO_LIMIT
+                      else await agent.pipeline.set_bio(group, gtext))
+                gnote = "guruh ✓" if not gp else f"guruh ✗ ({gp})"
+            results.append({"name": i["t"].name, "ok": not problem, "problem": problem, "group": gnote})
         await db_log("bios_applied", f"{sum(r['ok'] for r in results)}/{len(results)}")
         request.session["bio_results"] = results
+        return _go("/bios")
+
+    @app.post("/bios/photo")
+    async def bios_photo(request: Request, file: UploadFile = File(...), target: str = Form("all"), groups: str = Form("")):
+        if agent is None or agent.pipeline is None:
+            request.session["warning"] = "Agent Telegram akkauntga ulanmagan."
+            return _go("/bios")
+        data = await file.read()
+        if not data or len(data) > 10 * 1024 * 1024:
+            request.session["warning"] = "Rasm tanlanmagan yoki 10 MB dan katta."
+            return _go("/bios")
+        _, _, items = await _bios()
+        chosen = [i["t"] for i in items if target == "all" or str(i["t"].id) == target]
+        request.session["bio_results"] = await agent.pipeline.apply_photo(chosen, data, groups=bool(groups))
         return _go("/bios")
 
     @app.post("/rules/approve-gap")

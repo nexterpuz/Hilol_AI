@@ -1722,3 +1722,82 @@ def test_sunday_texts_sent_on_holiday_are_edited_to_holiday_texts(monkeypatch):
     assert "dam olish kuni boʻlishiga qaramay" in edits["hf_v"] and "09:00–18:00" in edits["hf_v"]
     assert edits["hf_j"].startswith("📚 Бугун дўконимизда дам олиш куни.")
     assert all("якшанба" not in t and "yakshanba" not in t for t in edits.values())
+
+
+def test_photo_to_channels_and_linked_groups_via_bot():
+    """Admin botga rasm yuboradi → "Barcha kanal va guruhlarga" → har kanal va biriktirilgan guruhga avatar qo'yiladi."""
+    from sqlalchemy import update
+    from telethon.tl import functions
+
+    from app import adminbot
+    from app.config import settings
+    from app.pipeline import Pipeline
+
+    class PhClient(Client):
+        def __init__(self):
+            super().__init__({})
+            self.photos = []
+
+        async def get_input_entity(self, peer):
+            return peer
+
+        async def upload_file(self, f):
+            return NS(name=f.name, data=f.read())
+
+        async def __call__(self, req):
+            if isinstance(req, functions.channels.GetFullChannelRequest):
+                gid = 900 if req.channel == "ph_a" else None
+                return NS(full_chat=NS(linked_chat_id=gid), chats=[NS(id=900, username="ph_a_chat")])
+            if isinstance(req, functions.channels.EditPhotoRequest):
+                ch = req.channel if isinstance(req.channel, str) else "group:" + req.channel.username
+                if ch == "ph_b":
+                    raise RuntimeError("CHAT_ADMIN_REQUIRED")
+                self.photos.append((ch, req.photo.file.data))
+            return NS()
+
+    class Ev:
+        def __init__(self, sender, data=b"", photo=False):
+            self.sender_id, self.data, self.raw_text, self.out, self.edits, self.answers = sender, data, "", [], [], []
+            self.message = NS(contact=None, photo=photo, download_media=self._dl)
+
+        async def _dl(self, file=None):
+            return b"LOGO"
+
+        async def respond(self, text, buttons=None, **k):
+            self.out.append((text, buttons))
+
+        async def answer(self, text, alert=False):
+            self.answers.append(text)
+
+        async def edit(self, text, buttons=None, **k):
+            self.edits.append(text)
+
+    c = PhClient()
+    bot = adminbot.AdminBot.__new__(adminbot.AdminBot)
+    bot._compose, bot._suggest, bot._photos = {}, set(), {}
+    bot.pipeline = Pipeline(c, "manba", None, premium=True)
+    admin = settings.admin_ids[0] if settings.admin_ids else 777
+
+    async def run():
+        await init_db()
+        async with Session() as s:
+            await s.execute(update(Target).values(active=False))
+            s.add_all([Target(name="PH-A", username="ph_a"), Target(name="PH-B", username="ph_b"),
+                       Target(name="Hilol Nashr (lotin)", username="ph_lat", mirror=True)])
+            await s.commit()
+        old = list(settings.admin_ids)
+        settings.admin_ids[:] = [admin]
+        try:
+            menu = Ev(admin, photo=True)
+            await bot._on_message(menu)
+            click = Ev(admin, data=b"ph:all:1")
+            await bot._on_click(click)
+        finally:
+            settings.admin_ids[:] = old
+        return menu, click
+
+    menu, click = asyncio.run(run())
+    buttons = [b.text for row in menu.out[0][1] for b in row]
+    assert "🖼 Barcha kanal va guruhlarga" in buttons and "PH-A" in buttons and "Hilol Nashr (lotin)" not in buttons
+    assert c.photos == [("ph_a", b"LOGO"), ("group:ph_a_chat", b"LOGO")]
+    assert "1 / 2 kanalga" in click.edits[-1] and "guruh ✓" in click.edits[-1] and "huquqi yo" in click.edits[-1]

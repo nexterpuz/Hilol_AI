@@ -521,11 +521,20 @@ def test_channel_bios_template_preview_and_apply():
             super().__init__()
             self.bios = {}
 
-        async def set_bio(self, username, about):
-            if username == "bio_noright":
+        async def set_bio(self, peer, about):
+            if peer == "bio_noright":
                 return "agent akkauntida «Kanal ma'lumotini o'zgartirish» huquqi yo'q"
-            self.bios[username] = about
+            self.bios[peer if isinstance(peer, str) else "group:" + peer.username] = about
             return ""
+
+        async def linked_group(self, username):
+            from types import SimpleNamespace
+
+            return SimpleNamespace(username="Hilolnashr_qoqon_g") if username == "bio_q" else None
+
+        async def apply_photo(self, targets, data, groups=True):
+            self.photo = ([t.username for t in targets], data, groups)
+            return [{"name": t.name, "ok": True, "problem": "", "group": "guruh ✓" if groups else ""} for t in targets]
 
     async def seed():
         await init_db()
@@ -556,7 +565,12 @@ def test_channel_bios_template_preview_and_apply():
     res = c.get("/bios").text
     assert pipe.bios["bio_q"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali\n\n👥 Guruh: @Hilolnashr_qoqon\n\n"
                                   "📩 Murojaat uchun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")  # telefon aloqa blokidan
-    assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res
+    assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res and "guruh ✓" in res
+    assert pipe.bios["group:Hilolnashr_qoqon_g"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali guruhi\n\n📢 Kanal: @bio_q\n\n"
+                                                     "📩 Murojaat uchun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")
+    # rasm: bitta kanalga, guruhi bilan
+    c.post("/bios/photo", data={"target": str(qid), "groups": "1"}, files={"file": ("logo.png", b"PNGDATA", "image/png")})
+    assert pipe.photo == (["bio_q"], b"PNGDATA", True) and "Rasmni o" in c.get("/bios").text
 
     async def cleanup():
         async with Session() as s:

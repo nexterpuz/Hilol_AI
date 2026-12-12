@@ -11,7 +11,7 @@ from difflib import SequenceMatcher
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from telethon import TelegramClient
-from telethon.tl import functions
+from telethon.tl import functions, types
 from telethon.tl.types import MessageMediaWebPage
 
 from . import ai, ocr, rules as fallback
@@ -328,6 +328,27 @@ def default_filial(target) -> str:
     return " ".join(name.split())
 
 
+DEFAULT_GROUP_BIO_TEMPLATE = (
+    "«Hilol nashr» nashriyotining {filial} filiali guruhi\n\n"
+    "📢 Kanal: {kanal}\n\n"
+    "📩 Murojaat uchun: {murojaat}\n\n"
+    "📞 Telefon: {telefon}"
+)
+
+
+def _tg_problem(e: Exception) -> str:
+    """Telegram xatosini admin tushunadigan qilib aytadi; "o'zgarmadi" xatosi muammo emas."""
+    text = str(e)
+    low = text.lower()
+    if "not modified" in low:
+        return ""
+    if "admin" in low or "rights" in low or "forbidden" in low:
+        return "agent akkauntida «ma'lumotni o'zgartirish» huquqi yo'q"
+    if "crop_size_small" in low or "photo_invalid" in low:
+        return "rasm juda kichik yoki yaroqsiz (kamida 160×160, kvadrat bo'lgani ma'qul)"
+    return text
+
+
 def default_bio_values(target) -> dict:
     """Kanal nomi va aloqa blokidan oldindan to'ldiriladigan qiymatlar: filial, murojaat (👤 @...), telefon (+998 ...)."""
     tpl = re.sub(r"<[^>]+>", "", getattr(target, "template_html", "") or "")
@@ -390,19 +411,54 @@ class Pipeline:
             return f"Agent akkaunti @{username} kanalida post joylash huquqiga ega admin emas."
         return ""
 
-    async def set_bio(self, username: str, about: str) -> str:
-        """Kanal tavsifini o'zgartiradi. Muammo bo'lsa matnini, aks holda bo'sh satr qaytaradi."""
+    async def set_bio(self, peer, about: str) -> str:
+        """Kanal yoki guruh tavsifini o'zgartiradi. Muammo bo'lsa matnini, aks holda bo'sh satr qaytaradi."""
+        try:
+            entity = await self.client.get_input_entity(peer)
+            await self.client(functions.messages.EditChatAboutRequest(peer=entity, about=about))
+        except Exception as e:
+            return _tg_problem(e)
+        return ""
+
+    async def linked_group(self, username: str):
+        """Kanalga biriktirilgan muhokama guruhi (bo'lmasa None)."""
         try:
             peer = await self.client.get_input_entity(username)
-            await self.client(functions.messages.EditChatAboutRequest(peer=peer, about=about))
+            full = await self.client(functions.channels.GetFullChannelRequest(channel=peer))
+            gid = getattr(full.full_chat, "linked_chat_id", None)
+            return next((c for c in full.chats if c.id == gid), None) if gid else None
+        except Exception:
+            log.exception("Biriktirilgan guruhni aniqlab bo'lmadi")
+            return None
+
+    async def set_photo(self, peer, data: bytes) -> str:
+        """Kanal yoki guruh rasmini (avatar) o'zgartiradi."""
+        import io
+
+        try:
+            f = io.BytesIO(data)
+            f.name = "photo.jpg"
+            uploaded = await self.client.upload_file(f)
+            entity = await self.client.get_input_entity(peer)
+            await self.client(functions.channels.EditPhotoRequest(channel=entity, photo=types.InputChatUploadedPhoto(file=uploaded)))
         except Exception as e:
-            text = str(e)
-            if "not modified" in text.lower():
-                return ""  # tavsif allaqachon shunday
-            if "admin" in text.lower() or "rights" in text.lower():
-                return "agent akkauntida «Kanal ma'lumotini o'zgartirish» huquqi yo'q"
-            return text
+            return _tg_problem(e)
         return ""
+
+    async def apply_photo(self, targets: list, data: bytes, groups: bool = True) -> list[dict]:
+        """Tanlangan kanallar (va biriktirilgan guruhlari) rasmini o'zgartiradi. Har kanal uchun natija."""
+        results = []
+        for t in targets:
+            problem = await self.set_photo(t.username, data)
+            group = ""
+            if groups:
+                g = await self.linked_group(t.username)
+                if g is not None:
+                    gp = await self.set_photo(g, data)
+                    group = "guruh ✓" if not gp else f"guruh ✗ ({gp})"
+            results.append({"name": t.name, "ok": not problem, "problem": problem, "group": group})
+        await db_log("photos_applied", f"{sum(r['ok'] for r in results)}/{len(results)}")
+        return results
 
     async def fetch_template(self, link: str) -> tuple[str, str]:
         """Havoladagi Telegram xabarini shablonga aylantiradi. Qaytaradi: (html, xato matni)."""

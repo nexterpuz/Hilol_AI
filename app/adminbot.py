@@ -106,6 +106,7 @@ class AdminBot:
         self.pipeline = None  # agent ulanganda o'rnatiladi
         self._compose: dict[int, object] = {}  # xabar yozayotgan admin -> "all", filial id yoki ("user", id)
         self._suggest: set[int] = set()  # taklif yozayotgan menejerlar
+        self._photos: dict[int, bytes] = {}  # admin yuborgan, kanal rasmi bo'lishi kutilayotgan rasm
 
     async def start(self) -> None:
         await self.bot.start(bot_token=settings.bot_token)
@@ -229,6 +230,50 @@ class AdminBot:
             f"Diqqat: {target.name} uchun post filial tasdig'ini kutyapti, lekin menejer botga bog'lanmagan "
             "(yoki botni bloklagan). «👥 Menejerlar» tugmasidan holatni ko'ring."
         )
+
+    async def _photo_menu(self, event) -> None:
+        """Admin botga rasm yubordi: qaysi kanal(lar)ga avatar qilib o'rnatishni so'raydi."""
+        if self.pipeline is None:
+            await event.respond("Agent Telegram akkauntga ulanmagan — rasmni hozir o'rnatib bo'lmaydi.")
+            return
+        self._photos[event.sender_id] = await event.message.download_media(file=bytes)
+        async with Session() as s:
+            targets = [t for t in (await s.execute(select(Target).where(Target.active).order_by(Target.name))).scalars() if not t.mirror]
+        rows = [[Button.inline("🖼 Barcha kanal va guruhlarga", data="ph:all:1")], [Button.inline("Barcha kanallarga (guruhsiz)", data="ph:all:0")]]
+        names = [Button.inline(t.name[:28], data=f"ph:{t.id}:1") for t in targets]
+        rows += [names[i:i + 2] for i in range(0, len(names), 2)]
+        rows.append([Button.inline("Bekor qilish", data="ph:cancel")])
+        await event.respond(
+            "Bu rasmni qaysi kanal(lar)ga o'rnatay? Bitta kanal tanlansa, unga biriktirilgan guruhga ham qo'yiladi.", buttons=rows
+        )
+
+    async def _photo_choice(self, event, raw: str) -> None:
+        if event.sender_id not in settings.admin_ids:
+            await event.answer("Ruxsat yo'q", alert=True)
+            return
+        if raw == "cancel":
+            self._photos.pop(event.sender_id, None)
+            await event.answer("Bekor qilindi")
+            await event.edit("Rasm o'rnatish bekor qilindi.", buttons=None)
+            return
+        data = self._photos.get(event.sender_id)
+        if data is None or self.pipeline is None:
+            await event.answer("Rasm topilmadi — botga qayta yuboring", alert=True)
+            return
+        key, _, groups = raw.partition(":")
+        async with Session() as s:
+            targets = [t for t in (await s.execute(select(Target).where(Target.active).order_by(Target.name))).scalars() if not t.mirror]
+        chosen = [t for t in targets if key == "all" or str(t.id) == key]
+        await event.answer("O'rnatilmoqda…")
+        await event.edit(f"Rasm {len(chosen)} ta kanalga o'rnatilmoqda…", buttons=None)
+        results = await self.pipeline.apply_photo(chosen, data, groups=groups == "1")
+        self._photos.pop(event.sender_id, None)
+        lines = [
+            f"{'✓' if r['ok'] else '✗'} {r['name']}" + ("" if r["ok"] else f" — {r['problem']}") + (f" · {r['group']}" if r["group"] else "")
+            for r in results
+        ]
+        ok = sum(r["ok"] for r in results)
+        await event.edit(f"🖼 Rasm: {ok} / {len(results)} kanalga o'rnatildi.\n\n" + "\n".join(lines), buttons=None)
 
     async def _report_choice(self, event, kind: str) -> None:
         """Tanlangan davr bo'yicha hisobotni shu foydalanuvchiga yuboradi (admin — umumiy, menejer — o'z filiali)."""
@@ -411,6 +456,10 @@ class AdminBot:
         async def kb():
             return keyboard(is_admin, bool(mine), await is_paused())
 
+        if is_admin and getattr(event.message, "photo", None) and not text.startswith("/"):
+            await self._photo_menu(event)
+            return
+
         if is_admin and text in ("/stop", "/toxtat"):
             await set_paused(True)
             await event.respond(
@@ -482,6 +531,9 @@ class AdminBot:
         action, _, raw_id = event.data.decode().partition(":")
         if action == "rep":
             await self._report_choice(event, raw_id)
+            return
+        if action == "ph":
+            await self._photo_choice(event, raw_id)
             return
         if action == "pq":
             if event.sender_id not in settings.admin_ids:
