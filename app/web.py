@@ -862,7 +862,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
     # ---------- kanal tavsiflari ----------
 
     async def _bios():
-        from .pipeline import DEFAULT_BIO_TEMPLATE, DEFAULT_GROUP_BIO_TEMPLATE, default_bio_values, render_bio
+        from .pipeline import DEFAULT_BIO_TEMPLATE, DEFAULT_GROUP_BIO_TEMPLATE, GROUP_PREVIEW, default_bio_values, render_bio
 
         async with Session() as s:
             row = await s.get(Setting, "bio_template")
@@ -874,7 +874,8 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
         for t in targets:
             saved = {k: v for k, v in (t.bio_vars or {}).items() if (v or "").strip()}
             values = {**default_bio_values(t), **saved, "kanal": f"@{t.username}"}  # bo'sh maydon aloqa blokidan
-            text = render_bio(template, values)
+            values.pop("guruh", None)  # guruh qo'lda kiritilmaydi: Telegram'dan aniqlanadi
+            text = render_bio(template, {**values, "guruh": GROUP_PREVIEW})
             items.append({"t": t, "v": values, "text": text, "len": len(text), "gtext": render_bio(gtemplate, values)})
         return template, gtemplate, items
 
@@ -924,8 +925,8 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
         for i in items:
             group = await agent.pipeline.linked_group(i["t"].username)
             values = dict(i["v"])
-            if group is not None and not values.get("guruh") and getattr(group, "username", None):
-                values["guruh"] = f"@{group.username}"  # "Guruh" bo'sh: kanalga biriktirilgan guruhdan
+            if group is not None and getattr(group, "username", None):
+                values["guruh"] = f"@{group.username}"  # kanalga biriktirilgan guruh; bo'lmasa "Guruh" qatori tushadi
             text = render_bio(template, values)
             if not text:
                 problem = "tavsif bo'sh"

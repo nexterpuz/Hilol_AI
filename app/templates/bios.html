@@ -12,12 +12,12 @@
 <form method="post" action="/bios">
 <section class="card">
 <h2>Umumiy shablon</h2>
-<div class="muted">Barcha filial kanallarining tavsifi shu shablon bo'yicha tuziladi. {filial}, {guruh}, {murojaat}, {telefon} o'rniga har kanalning o'z ma'lumoti qo'yiladi; qiymati bo'sh maydon qatnashgan qator tushib qoladi. Telegram chegarasi — {{ limit }} belgi. Murojaat va telefon bo'sh qoldirilsa, kanalning aloqa blokidan (👤 @username va telefon raqami) olinadi. Agent akkaunti har kanalda «Kanal ma'lumotini o'zgartirish» huquqi bilan admin bo'lishi kerak.</div>
+<div class="muted">Barcha filial kanallarining tavsifi shu shablon bo'yicha tuziladi. {filial}, {murojaat}, {telefon} o'rniga har kanalning o'z ma'lumoti qo'yiladi; qiymati bo'sh maydon qatnashgan qator tushib qoladi. Telegram chegarasi — {{ limit }} belgi. {guruh} o'rniga kanalga biriktirilgan muhokama guruhining username'i o'zi qo'yiladi (guruhi yo'q kanalda bu qator tushadi). Murojaat va telefon bo'sh qoldirilsa, kanalning aloqa blokidan (👤 @username va telefon raqami) olinadi. Agent akkaunti har kanalda «Kanal ma'lumotini o'zgartirish» huquqi bilan admin bo'lishi kerak.</div>
 <label for="template">Kanal tavsifi shabloni</label>
 <textarea id="template" name="template" rows="8">{{ template }}</textarea>
 <label for="gtemplate">Guruh tavsifi shabloni</label>
 <textarea id="gtemplate" name="gtemplate" rows="8">{{ gtemplate }}</textarea>
-<div class="muted">Guruh — kanalga biriktirilgan muhokama guruhi; bot uni o'zi topadi. {kanal} — kanalning username'i. «Guruh» maydoni bo'sh qolsa, kanal tavsifiga biriktirilgan guruhning username'i qo'yiladi. Agent akkaunti guruhda ham admin bo'lishi kerak.</div>
+<div class="muted">Guruh — kanalga biriktirilgan muhokama guruhi; bot uni o'zi topadi. {kanal} — kanalning username'i. Agent akkaunti guruhda ham admin bo'lishi kerak.</div>
 </section>
 <section class="card">
 <h2>Kanallar ma'lumotlari</h2>
@@ -28,11 +28,11 @@
 {% for i in items %}
 <tr>
 <td><strong>{{ i.t.name }}</strong><div class="muted">@{{ i.t.username }}</div></td>
-{% for k, label in fields.items() %}<td><label class="sr" for="f{{ i.t.id }}_{{ k }}" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{{ i.t.name }}: {{ label }}</label><input id="f{{ i.t.id }}_{{ k }}" name="{{ i.t.id }}_{{ k }}" type="text" value="{{ i.v.get(k, '') }}" style="min-width:150px" placeholder="{{ {'filial': 'Qo‘qon', 'guruh': '@Hilolnashr_qoqon', 'murojaat': '@Hilol_Qoqon', 'telefon': '+998 90 939 29 27'}[k] }}"></td>{% endfor %}
+{% for k, label in fields.items() %}<td><label class="sr" for="f{{ i.t.id }}_{{ k }}" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{{ i.t.name }}: {{ label }}</label><input id="f{{ i.t.id }}_{{ k }}" name="{{ i.t.id }}_{{ k }}" type="text" value="{{ i.v.get(k, '') }}" style="min-width:150px" placeholder="{{ {'filial': 'Qo‘qon', 'murojaat': '@Hilol_Qoqon', 'telefon': '+998 90 939 29 27'}[k] }}"></td>{% endfor %}
 <td style="min-width:260px"><div style="white-space:pre-line;font-size:13px">{{ i.text }}</div><div class="{{ 'danger' if i.len > limit else 'muted' }}">{{ i.len }} / {{ limit }} belgi</div></td>
 </tr>
 {% else %}
-<tr><td colspan="6" class="muted">Faol filial kanali yo'q.</td></tr>
+<tr><td colspan="5" class="muted">Faol filial kanali yo'q.</td></tr>
 {% endfor %}
 </tbody>
 </table>

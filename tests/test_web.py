@@ -557,13 +557,15 @@ def test_channel_bios_template_preview_and_apply():
     assert 'value="Qo&#39;qon"' in page  # filial nomi kanal nomidan olindi
     assert 'value="+998 90 939 29 27"' in page and 'value="@Hilol_qoqon"' in page  # aloqa blokidan
     form = {"template": DEFAULT_BIO_TEMPLATE,
-            f"{qid}_filial": "Qo‘qon", f"{qid}_murojaat": "@Hilol_Qoqon", f"{qid}_guruh": "@Hilolnashr_qoqon", f"{qid}_telefon": "",
-            f"{jid}_filial": "Jizzax", f"{jid}_murojaat": "@hilolnashr_admin", f"{jid}_guruh": "", f"{jid}_telefon": ""}
+            f"{qid}_filial": "Qo‘qon", f"{qid}_murojaat": "@Hilol_Qoqon", f"{qid}_telefon": "",
+            f"{jid}_filial": "Jizzax", f"{jid}_murojaat": "@hilolnashr_admin", f"{jid}_telefon": ""}
     c.post("/bios", data=form)
-    assert "Jizzax filiali" in c.get("/bios").text and not pipe.bios  # saqlash Telegram'ga yubormaydi
+    page2 = c.get("/bios").text
+    assert "Jizzax filiali" in page2 and not pipe.bios  # saqlash Telegram'ga yubormaydi
+    assert "‹biriktirilgan guruh›" in page2 and '_guruh"' not in page2  # guruh ustuni yo'q, ko'rinishda belgi
     c.post("/bios", data={**form, "apply": "1"})
     res = c.get("/bios").text
-    assert pipe.bios["bio_q"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali\n\n👥 Guruh: @Hilolnashr_qoqon\n\n"
+    assert pipe.bios["bio_q"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali\n\n👥 Guruh: @Hilolnashr_qoqon_g\n\n"
                                   "📩 Murojaat uchun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")  # telefon aloqa blokidan
     assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res and "guruh ✓" in res
     assert pipe.bios["group:Hilolnashr_qoqon_g"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali guruhi\n\n📢 Kanal: @bio_q\n\n"

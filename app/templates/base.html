@@ -21,6 +21,7 @@ a{color:var(--accent)}a:hover{color:var(--on)}
 .shell{display:flex;flex-wrap:wrap;min-height:100vh}
 nav{flex:1 1 248px;max-width:100%;background:var(--card);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:2px}
 @media(min-width:900px){nav{flex:0 0 248px;position:sticky;top:0;height:100vh;overflow-y:auto}}
+nav>*{flex-shrink:0}  /* bandlar ko'payganda siqilib ustma-ust chiqmasin: menyu o'zi aylantiriladi */
 nav .brand{display:block;padding:4px 10px 14px;text-decoration:none;color:var(--text);min-height:0}
 nav .brand img{display:block;height:44px;width:auto}
 nav .brand small{display:block;margin-top:8px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
