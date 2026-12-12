@@ -17,7 +17,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import EPHEMERAL_DB, settings
 from .pipeline import is_paused, parse_ids, phone_keys, preview_text, save_admin_ids, set_paused
-from .db import Decision, Delivery, Event, Setting, Rule, Session, SourcePost, StatChannel, StatPost, Subscriber, Target, now
+from .db import Decision, Delivery, Event, Setting, Rule, Session, SourcePost, StatChannel, StatPost, Subscriber, Target, log as db_log, now
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 MODES = {"auto": "Avto", "smart": "Aqlli", "manual": "Qo'lda"}
@@ -858,6 +858,72 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             await s.commit()
         request.session["saved"] = "So'zlar saqlandi."
         return _go("/rules")
+
+    # ---------- kanal tavsiflari ----------
+
+    async def _bios():
+        from .pipeline import DEFAULT_BIO_TEMPLATE, default_filial, render_bio
+
+        async with Session() as s:
+            row = await s.get(Setting, "bio_template")
+            targets = [t for t in (await s.execute(select(Target).where(Target.active).order_by(Target.name))).scalars() if not t.mirror]
+        template = row.value if row is not None and row.value.strip() else DEFAULT_BIO_TEMPLATE
+        items = []
+        for t in targets:
+            values = {"filial": default_filial(t), **(t.bio_vars or {})}
+            text = render_bio(template, values)
+            items.append({"t": t, "v": values, "text": text, "len": len(text)})
+        return template, items
+
+    @app.get("/bios")
+    async def bios(request: Request):
+        from .pipeline import BIO_FIELDS, BIO_LIMIT
+
+        template, items = await _bios()
+        return page(request, "bios.html", template=template, items=items, fields=BIO_FIELDS, limit=BIO_LIMIT,
+                    saved=request.session.pop("saved", ""), warning=request.session.pop("warning", ""),
+                    results=request.session.pop("bio_results", None))
+
+    @app.post("/bios")
+    async def bios_save(request: Request):
+        from .pipeline import BIO_FIELDS
+
+        form = await request.form()
+        async with Session() as s:
+            row = await s.get(Setting, "bio_template")
+            value = str(form.get("template", "")).replace("\r\n", "\n").strip()
+            if row is not None:
+                row.value = value
+            else:
+                s.add(Setting(key="bio_template", value=value))
+            for t in (await s.execute(select(Target))).scalars():
+                if f"{t.id}_filial" in form:
+                    t.bio_vars = {k: str(form.get(f"{t.id}_{k}", "")).strip() for k in BIO_FIELDS}
+            await s.commit()
+        if form.get("apply"):
+            return await bios_apply(request)
+        request.session["saved"] = "Tavsiflar saqlandi. Telegram'ga yuborish uchun «Barcha kanallarga qo'llash» ni bosing."
+        return _go("/bios")
+
+    async def bios_apply(request: Request):
+        from .pipeline import BIO_LIMIT
+
+        if agent is None or agent.pipeline is None:
+            request.session["warning"] = "Agent Telegram akkauntga ulanmagan."
+            return _go("/bios")
+        _, items = await _bios()
+        results = []
+        for i in items:
+            if not i["text"]:
+                problem = "tavsif bo'sh"
+            elif i["len"] > BIO_LIMIT:
+                problem = f"{i['len']} belgi — Telegram chegarasi {BIO_LIMIT}"
+            else:
+                problem = await agent.pipeline.set_bio(i["t"].username, i["text"])
+            results.append({"name": i["t"].name, "ok": not problem, "problem": problem})
+        await db_log("bios_applied", f"{sum(r['ok'] for r in results)}/{len(results)}")
+        request.session["bio_results"] = results
+        return _go("/bios")
 
     @app.post("/rules/approve-gap")
     async def approve_gap_save(request: Request, hours: str = Form("2")):

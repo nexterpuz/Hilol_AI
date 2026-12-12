@@ -310,6 +310,37 @@ def daytime(t: datetime) -> datetime:
     return local.astimezone(timezone.utc)
 
 
+# ---------- kanal tavsifi (bio) ----------
+
+BIO_LIMIT = 255  # Telegram kanal tavsifi chegarasi
+BIO_FIELDS = {"filial": "Filial nomi", "sahifa": "Ijtimoiy tarmoq sahifasi", "murojaat": "Murojaat uchun", "guruh": "Guruh"}
+DEFAULT_BIO_TEMPLATE = (
+    "«Hilol nashr» nashriyotining {filial} filiali\n\n"
+    "Ijtimoiy tarmoqdagi sahifalarimiz: {sahifa}\n\n"
+    "Murojaat uchun: {murojaat}\n\n"
+    "Guruh: {guruh}"
+)
+
+
+def default_filial(target) -> str:
+    """Kanal nomidan filial nomi: "«Hilol Nashr» Qo'qon" → "Qo'qon"."""
+    name = re.sub(r"(?i)[«»\"|]|hilol\s*nashr|filiali?", " ", getattr(target, "name", "") or "")
+    return " ".join(name.split())
+
+
+def render_bio(template: str, values: dict) -> str:
+    """Shablondagi {filial}, {sahifa}… o'rniga kanal ma'lumotlari; qiymati bo'sh maydon qatnashgan qator tushib qoladi."""
+    lines = []
+    for line in (template or "").replace("\r\n", "\n").split("\n"):
+        keys = re.findall(r"\{(\w+)\}", line)
+        if any(not (values.get(k) or "").strip() for k in keys):
+            continue
+        for k in keys:
+            line = line.replace("{" + k + "}", values[k].strip())
+        lines.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def media_kind(msg) -> str | None:
     """Dumaloq video yoki audio: bunday post har doim filial menejeri tasdig'idan keyin chiqadi."""
     if getattr(msg, "video_note", None):
@@ -344,6 +375,20 @@ class Pipeline:
             return f"Kanal tekshirilmadi (@{username}): {e}"
         if not (perms.is_admin and perms.post_messages):
             return f"Agent akkaunti @{username} kanalida post joylash huquqiga ega admin emas."
+        return ""
+
+    async def set_bio(self, username: str, about: str) -> str:
+        """Kanal tavsifini o'zgartiradi. Muammo bo'lsa matnini, aks holda bo'sh satr qaytaradi."""
+        try:
+            peer = await self.client.get_input_entity(username)
+            await self.client(functions.messages.EditChatAboutRequest(peer=peer, about=about))
+        except Exception as e:
+            text = str(e)
+            if "not modified" in text.lower():
+                return ""  # tavsif allaqachon shunday
+            if "admin" in text.lower() or "rights" in text.lower():
+                return "agent akkauntida «Kanal ma'lumotini o'zgartirish» huquqi yo'q"
+            return text
         return ""
 
     async def fetch_template(self, link: str) -> tuple[str, str]:

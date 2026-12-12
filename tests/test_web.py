@@ -503,3 +503,60 @@ def test_queue_hides_already_sent_and_dismiss():
     before = asyncio.run(decisions())
     c.post(f"/queue/{d2}/dismiss")
     assert "QH-2" not in c.get("/queue").text and asyncio.run(decisions()) == before
+
+
+def test_channel_bios_template_preview_and_apply():
+    from sqlalchemy import update
+
+    from app.pipeline import DEFAULT_BIO_TEMPLATE, default_filial, render_bio
+
+    assert default_filial(Target(name="«Hilol Nashr» Qo'qon")) == "Qo'qon"
+    text = render_bio(DEFAULT_BIO_TEMPLATE, {"filial": "Qo'qon", "sahifa": "x.taplink.ws", "murojaat": "@Hilol_Qoqon", "guruh": ""})
+    assert text == ("«Hilol nashr» nashriyotining Qo'qon filiali\n\nIjtimoiy tarmoqdagi sahifalarimiz: x.taplink.ws\n\n"
+                    "Murojaat uchun: @Hilol_Qoqon")  # guruh bo'sh — qatori tushib qoldi
+
+    class BioPipeline(FakePipeline):
+        def __init__(self):
+            super().__init__()
+            self.bios = {}
+
+        async def set_bio(self, username, about):
+            if username == "bio_noright":
+                return "agent akkauntida «Kanal ma'lumotini o'zgartirish» huquqi yo'q"
+            self.bios[username] = about
+            return ""
+
+    async def seed():
+        await init_db()
+        async with Session() as s:
+            await s.execute(update(Target).values(active=False))
+            a, b = Target(name="«Hilol Nashr» Qo'qon", username="bio_q"), Target(name="Hilol Nashr | Jizzax", username="bio_noright")
+            m = Target(name="Hilol Nashr (lotin)", username="bio_lat", mirror=True)
+            s.add_all([a, b, m])
+            await s.commit()
+            return a.id, b.id
+
+    qid, jid = asyncio.run(seed())
+    pipe = BioPipeline()
+    c = TestClient(create_app(FakeAgent(pipe)), follow_redirects=False)
+    c.post("/login", data={"username": "admin", "password": "sinov-parol"})
+    page = c.get("/bios").text
+    assert "Kanal tavsiflari" in page and "bio_q" in page and "bio_lat" not in page
+    assert 'value="Qo&#39;qon"' in page  # filial nomi kanal nomidan olindi
+    form = {"template": DEFAULT_BIO_TEMPLATE,
+            f"{qid}_filial": "Qo‘qon", f"{qid}_sahifa": "hilolnashrquqon.taplink.ws", f"{qid}_murojaat": "@Hilol_Qoqon", f"{qid}_guruh": "@Hilolnashr_qoqon",
+            f"{jid}_filial": "Jizzax", f"{jid}_sahifa": "", f"{jid}_murojaat": "@hilolnashr_admin", f"{jid}_guruh": ""}
+    c.post("/bios", data=form)
+    assert "Jizzax filiali" in c.get("/bios").text and not pipe.bios  # saqlash Telegram'ga yubormaydi
+    c.post("/bios", data={**form, "apply": "1"})
+    res = c.get("/bios").text
+    assert pipe.bios["bio_q"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali\n\nIjtimoiy tarmoqdagi sahifalarimiz: hilolnashrquqon.taplink.ws\n\n"
+                                  "Murojaat uchun: @Hilol_Qoqon\n\nGuruh: @Hilolnashr_qoqon")
+    assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res
+
+    async def cleanup():
+        async with Session() as s:
+            await s.execute(update(Target).where(Target.username.like("bio_%")).values(active=False))
+            await s.commit()
+
+    asyncio.run(cleanup())
