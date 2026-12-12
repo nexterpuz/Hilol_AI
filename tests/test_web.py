@@ -511,9 +511,9 @@ def test_channel_bios_template_preview_and_apply():
     from app.pipeline import DEFAULT_BIO_TEMPLATE, default_filial, render_bio
 
     assert default_filial(Target(name="«Hilol Nashr» Qo'qon")) == "Qo'qon"
-    text = render_bio(DEFAULT_BIO_TEMPLATE, {"filial": "Qo'qon", "sahifa": "x.taplink.ws", "murojaat": "@Hilol_Qoqon", "guruh": ""})
-    assert text == ("«Hilol nashr» nashriyotining Qo'qon filiali\n\nIjtimoiy tarmoqdagi sahifalarimiz: x.taplink.ws\n\n"
-                    "Murojaat uchun: @Hilol_Qoqon")  # guruh bo'sh — qatori tushib qoldi
+    text = render_bio(DEFAULT_BIO_TEMPLATE, {"filial": "Qo'qon", "murojaat": "@Hilol_Qoqon", "guruh": ""})
+    assert text == "«Hilol nashr» nashriyotining Qo'qon filiali\n\nMurojaat uchun: @Hilol_Qoqon"  # guruh bo'sh — qatori tushib qoldi
+    assert "taplink" not in DEFAULT_BIO_TEMPLATE.lower() and "{sahifa}" not in DEFAULT_BIO_TEMPLATE
 
     class BioPipeline(FakePipeline):
         def __init__(self):
@@ -544,14 +544,13 @@ def test_channel_bios_template_preview_and_apply():
     assert "Kanal tavsiflari" in page and "bio_q" in page and "bio_lat" not in page
     assert 'value="Qo&#39;qon"' in page  # filial nomi kanal nomidan olindi
     form = {"template": DEFAULT_BIO_TEMPLATE,
-            f"{qid}_filial": "Qo‘qon", f"{qid}_sahifa": "hilolnashrquqon.taplink.ws", f"{qid}_murojaat": "@Hilol_Qoqon", f"{qid}_guruh": "@Hilolnashr_qoqon",
-            f"{jid}_filial": "Jizzax", f"{jid}_sahifa": "", f"{jid}_murojaat": "@hilolnashr_admin", f"{jid}_guruh": ""}
+            f"{qid}_filial": "Qo‘qon", f"{qid}_murojaat": "@Hilol_Qoqon", f"{qid}_guruh": "@Hilolnashr_qoqon",
+            f"{jid}_filial": "Jizzax", f"{jid}_murojaat": "@hilolnashr_admin", f"{jid}_guruh": ""}
     c.post("/bios", data=form)
     assert "Jizzax filiali" in c.get("/bios").text and not pipe.bios  # saqlash Telegram'ga yubormaydi
     c.post("/bios", data={**form, "apply": "1"})
     res = c.get("/bios").text
-    assert pipe.bios["bio_q"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali\n\nIjtimoiy tarmoqdagi sahifalarimiz: hilolnashrquqon.taplink.ws\n\n"
-                                  "Murojaat uchun: @Hilol_Qoqon\n\nGuruh: @Hilolnashr_qoqon")
+    assert pipe.bios["bio_q"] == "«Hilol nashr» nashriyotining Qo‘qon filiali\n\nMurojaat uchun: @Hilol_Qoqon\n\nGuruh: @Hilolnashr_qoqon"
     assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res
 
     async def cleanup():

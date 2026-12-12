@@ -313,10 +313,9 @@ def daytime(t: datetime) -> datetime:
 # ---------- kanal tavsifi (bio) ----------
 
 BIO_LIMIT = 255  # Telegram kanal tavsifi chegarasi
-BIO_FIELDS = {"filial": "Filial nomi", "sahifa": "Ijtimoiy tarmoq sahifasi", "murojaat": "Murojaat uchun", "guruh": "Guruh"}
+BIO_FIELDS = {"filial": "Filial nomi", "murojaat": "Murojaat uchun", "guruh": "Guruh"}
 DEFAULT_BIO_TEMPLATE = (
     "«Hilol nashr» nashriyotining {filial} filiali\n\n"
-    "Ijtimoiy tarmoqdagi sahifalarimiz: {sahifa}\n\n"
     "Murojaat uchun: {murojaat}\n\n"
     "Guruh: {guruh}"
 )
