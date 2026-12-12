@@ -445,17 +445,22 @@ class Pipeline:
             return _tg_problem(e)
         return ""
 
-    async def apply_photo(self, targets: list, data: bytes, groups: bool = True) -> list[dict]:
-        """Tanlangan kanallar (va biriktirilgan guruhlari) rasmini o'zgartiradi. Har kanal uchun natija."""
+    async def apply_photo(self, targets: list, data: bytes, groups: bool = True, channels: bool = True) -> list[dict]:
+        """Tanlangan kanallar va/yoki ularga biriktirilgan guruhlar rasmini o'zgartiradi. Har kanal uchun natija."""
         results = []
         for t in targets:
-            problem = await self.set_photo(t.username, data)
+            problem = await self.set_photo(t.username, data) if channels else ""
             group = ""
             if groups:
                 g = await self.linked_group(t.username)
-                if g is not None:
+                if g is None:
+                    group = "" if channels else "biriktirilgan guruh yo'q"
+                else:
                     gp = await self.set_photo(g, data)
                     group = "guruh ✓" if not gp else f"guruh ✗ ({gp})"
+                if not channels:  # faqat guruhlar: natija guruhniki
+                    problem = "" if group == "guruh ✓" else (group.removeprefix("guruh ✗ (").removesuffix(")") or "xato")
+                    group = ""
             results.append({"name": t.name, "ok": not problem, "problem": problem, "group": group})
         await db_log("photos_applied", f"{sum(r['ok'] for r in results)}/{len(results)}")
         return results

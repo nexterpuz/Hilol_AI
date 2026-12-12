@@ -1774,7 +1774,7 @@ def test_photo_to_channels_and_linked_groups_via_bot():
 
     c = PhClient()
     bot = adminbot.AdminBot.__new__(adminbot.AdminBot)
-    bot._compose, bot._suggest, bot._photos = {}, set(), {}
+    bot._compose, bot._suggest, bot._photos, bot._photo_mode = {}, set(), {}, {}
     bot.pipeline = Pipeline(c, "manba", None, premium=True)
     admin = settings.admin_ids[0] if settings.admin_ids else 777
 
@@ -1790,14 +1790,26 @@ def test_photo_to_channels_and_linked_groups_via_bot():
         try:
             menu = Ev(admin, photo=True)
             await bot._on_message(menu)
-            click = Ev(admin, data=b"ph:all:1")
+            click = Ev(admin, data=b"ph:all:b")
             await bot._on_click(click)
+            # «👥 Guruhga rasm» tugmasi: faqat biriktirilgan guruhlarga
+            start = Ev(admin)
+            start.raw_text = adminbot.BTN_GR_PHOTO
+            await bot._on_message(start)
+            gmenu = Ev(admin, photo=True)
+            await bot._on_message(gmenu)
+            gclick = Ev(admin, data=b"ph:all:g")
+            await bot._on_click(gclick)
         finally:
             settings.admin_ids[:] = old
-        return menu, click
+        return menu, click, start, gmenu, gclick
 
-    menu, click = asyncio.run(run())
+    menu, click, start, gmenu, gclick = asyncio.run(run())
+    assert "Rasmni yuboring" in start.out[0][0]
+    assert [b.text for b in gmenu.out[0][1][0]] == ["👥 Barcha guruhlarga"]
+    assert "1 / 2 guruhga" in gclick.edits[-1] and "biriktirilgan guruh yo'q" in gclick.edits[-1]
+    assert c.photos[-1] == ("group:ph_a_chat", b"LOGO") and len(c.photos) == 3  # kanallarga qayta qo'yilmadi
     buttons = [b.text for row in menu.out[0][1] for b in row]
     assert "🖼 Barcha kanal va guruhlarga" in buttons and "PH-A" in buttons and "Hilol Nashr (lotin)" not in buttons
-    assert c.photos == [("ph_a", b"LOGO"), ("group:ph_a_chat", b"LOGO")]
+    assert c.photos[:2] == [("ph_a", b"LOGO"), ("group:ph_a_chat", b"LOGO")]
     assert "1 / 2 kanalga" in click.edits[-1] and "guruh ✓" in click.edits[-1] and "huquqi yo" in click.edits[-1]
