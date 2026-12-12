@@ -84,8 +84,8 @@ def test_bot_keyboard_and_button_presses(monkeypatch):
         return [b.button.text for row in rows for b in row]
 
     assert labels(keyboard(False, True)) == [BTN_REPORT, adminbot.BTN_RATING, BTN_QUEUE, adminbot.BTN_SUGGEST]
-    assert labels(keyboard(True, False)) == [BTN_REPORT, BTN_QUEUE, BTN_STATE, BTN_STOP, adminbot.BTN_MANAGERS, adminbot.BTN_MESSAGE, adminbot.BTN_CH_PHOTO, adminbot.BTN_GR_PHOTO]
-    assert labels(keyboard(True, True, paused=True)) == [BTN_REPORT, adminbot.BTN_RATING, BTN_QUEUE, adminbot.BTN_SUGGEST, BTN_STATE, BTN_RESUME, adminbot.BTN_MANAGERS, adminbot.BTN_MESSAGE, adminbot.BTN_CH_PHOTO, adminbot.BTN_GR_PHOTO]
+    assert labels(keyboard(True, False)) == [BTN_REPORT, BTN_QUEUE, BTN_STATE, BTN_STOP, adminbot.BTN_MANAGERS, adminbot.BTN_MESSAGE]
+    assert labels(keyboard(True, True, paused=True)) == [BTN_REPORT, adminbot.BTN_RATING, BTN_QUEUE, adminbot.BTN_SUGGEST, BTN_STATE, BTN_RESUME, adminbot.BTN_MANAGERS, adminbot.BTN_MESSAGE]
 
     class Ev:
         def __init__(self, sender, text):

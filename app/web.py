@@ -545,7 +545,8 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
             target = await s.get(Target, target_id) if target_id else None
         if target_id and target is None:
             return _go("/channels")
-        return page(request, "channel.html", t=target, saved=saved, warning=request.session.pop("warning", ""))
+        return page(request, "channel.html", t=target, saved=saved, warning=request.session.pop("warning", ""),
+                    photo_ok=request.session.pop("photo_ok", ""))
 
     @app.post("/channels/{target_id}")
     async def channel_save(
@@ -945,19 +946,27 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
         request.session["bio_results"] = results
         return _go("/bios")
 
-    @app.post("/bios/photo")
-    async def bios_photo(request: Request, file: UploadFile = File(...), target: str = Form("all"), groups: str = Form("")):
+    @app.post("/channels/{target_id}/photo")
+    async def channel_photo(request: Request, target_id: int, file: UploadFile = File(...), where: str = Form("channel")):
         if agent is None or agent.pipeline is None:
             request.session["warning"] = "Agent Telegram akkauntga ulanmagan."
-            return _go("/bios")
+            return _go(f"/channels/{target_id}")
         data = await file.read()
         if not data or len(data) > 10 * 1024 * 1024:
             request.session["warning"] = "Rasm tanlanmagan yoki 10 MB dan katta."
-            return _go("/bios")
-        _, _, items = await _bios()
-        chosen = [i["t"] for i in items if target == "all" or str(i["t"].id) == target]
-        request.session["bio_results"] = await agent.pipeline.apply_photo(chosen, data, groups=bool(groups))
-        return _go("/bios")
+            return _go(f"/channels/{target_id}")
+        async with Session() as s:
+            target = await s.get(Target, target_id)
+        if target is None:
+            return _go("/channels")
+        r = (await agent.pipeline.apply_photo([target], data, groups=where in ("group", "both"), channels=where in ("channel", "both")))[0]
+        what = {"channel": "Kanal", "group": "Guruh", "both": "Kanal"}[where if where in ("channel", "group", "both") else "channel"]
+        if r["ok"]:
+            note = f"{what} rasmi o'rnatildi." + (f" ({r['group']})" if r["group"] else "")
+            request.session["photo_ok"] = note
+        else:
+            request.session["warning"] = f"Rasm o'rnatilmadi: {r['problem']}"
+        return _go(f"/channels/{target_id}")
 
     @app.post("/rules/approve-gap")
     async def approve_gap_save(request: Request, hours: str = Form("2")):

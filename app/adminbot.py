@@ -24,13 +24,11 @@ BTN_MANAGERS = "👥 Menejerlar"
 BTN_MESSAGE = "✉️ Xabar yuborish"
 BTN_SUGGEST = "💡 Taklif yuborish"
 BTN_RATING = "🏆 Reyting"
-BTN_CH_PHOTO, BTN_GR_PHOTO = "🖼 Kanalga rasm", "👥 Guruhga rasm"
 MESSAGE_HEAD = "📢 Bosh admindan xabar:\n\n"
 ALIASES = {
     BTN_REPORT.lower(): "/hisobot", BTN_WEEK.lower(): "/hisob_hafta", BTN_MONTH.lower(): "/hisob_oy", BTN_QUEUE.lower(): "/navbat",
     BTN_STATE.lower(): "/holat", BTN_STOP.lower(): "/stop", BTN_RESUME.lower(): "/resume",
     BTN_MANAGERS.lower(): "/menejerlar", BTN_MESSAGE.lower(): "/xabar", BTN_SUGGEST.lower(): "/taklif", BTN_RATING.lower(): "/reyting",
-    BTN_CH_PHOTO.lower(): "/kanal_rasm", BTN_GR_PHOTO.lower(): "/guruh_rasm",
 }
 
 
@@ -59,7 +57,6 @@ def keyboard(is_admin: bool, is_manager: bool, paused: bool = False):
         rows.append(second)
     if is_admin:
         rows.append([Button.text(BTN_MANAGERS), Button.text(BTN_MESSAGE)])
-        rows.append([Button.text(BTN_CH_PHOTO), Button.text(BTN_GR_PHOTO)])
     return rows
 
 
@@ -109,8 +106,6 @@ class AdminBot:
         self.pipeline = None  # agent ulanganda o'rnatiladi
         self._compose: dict[int, object] = {}  # xabar yozayotgan admin -> "all", filial id yoki ("user", id)
         self._suggest: set[int] = set()  # taklif yozayotgan menejerlar
-        self._photos: dict[int, bytes] = {}  # admin yuborgan, kanal rasmi bo'lishi kutilayotgan rasm
-        self._photo_mode: dict[int, str] = {}  # "c" — kanalga, "g" — guruhga rasm kutilmoqda
 
     async def start(self) -> None:
         await self.bot.start(bot_token=settings.bot_token)
@@ -234,58 +229,6 @@ class AdminBot:
             f"Diqqat: {target.name} uchun post filial tasdig'ini kutyapti, lekin menejer botga bog'lanmagan "
             "(yoki botni bloklagan). «👥 Menejerlar» tugmasidan holatni ko'ring."
         )
-
-    async def _photo_menu(self, event, mode: str = "b") -> None:
-        """Admin botga rasm yubordi: qaysi kanal(lar)ga avatar qilib o'rnatishni so'raydi.
-        mode: "c" — faqat kanallar, "g" — faqat biriktirilgan guruhlar, "b" — ikkalasi."""
-        if self.pipeline is None:
-            await event.respond("Agent Telegram akkauntga ulanmagan — rasmni hozir o'rnatib bo'lmaydi.")
-            return
-        self._photos[event.sender_id] = await event.message.download_media(file=bytes)
-        async with Session() as s:
-            targets = [t for t in (await s.execute(select(Target).where(Target.active).order_by(Target.name))).scalars() if not t.mirror]
-        if mode == "c":
-            rows, ask = [[Button.inline("🖼 Barcha kanallarga", data="ph:all:c")]], "Bu rasmni qaysi kanalga qo'yay?"
-        elif mode == "g":
-            rows = [[Button.inline("👥 Barcha guruhlarga", data="ph:all:g")]]
-            ask = "Bu rasmni qaysi kanalning guruhiga qo'yay? (kanalga biriktirilgan muhokama guruhi)"
-        else:
-            rows = [[Button.inline("🖼 Barcha kanal va guruhlarga", data="ph:all:b")], [Button.inline("Barcha kanallarga (guruhsiz)", data="ph:all:c")]]
-            ask = "Bu rasmni qaysi kanal(lar)ga o'rnatay? Bitta kanal tanlansa, unga biriktirilgan guruhga ham qo'yiladi."
-        names = [Button.inline(t.name[:28], data=f"ph:{t.id}:{mode}") for t in targets]
-        rows += [names[i:i + 2] for i in range(0, len(names), 2)]
-        rows.append([Button.inline("Bekor qilish", data="ph:cancel")])
-        await event.respond(ask, buttons=rows)
-
-    async def _photo_choice(self, event, raw: str) -> None:
-        if event.sender_id not in settings.admin_ids:
-            await event.answer("Ruxsat yo'q", alert=True)
-            return
-        if raw == "cancel":
-            self._photos.pop(event.sender_id, None)
-            await event.answer("Bekor qilindi")
-            await event.edit("Rasm o'rnatish bekor qilindi.", buttons=None)
-            return
-        data = self._photos.get(event.sender_id)
-        if data is None or self.pipeline is None:
-            await event.answer("Rasm topilmadi — botga qayta yuboring", alert=True)
-            return
-        key, _, mode = raw.partition(":")
-        mode = {"1": "b", "0": "c"}.get(mode, mode)  # eski xabarlardagi tugmalar
-        async with Session() as s:
-            targets = [t for t in (await s.execute(select(Target).where(Target.active).order_by(Target.name))).scalars() if not t.mirror]
-        chosen = [t for t in targets if key == "all" or str(t.id) == key]
-        await event.answer("O'rnatilmoqda…")
-        await event.edit(f"Rasm {len(chosen)} ta {'guruhga' if mode == 'g' else 'kanalga'} o'rnatilmoqda…", buttons=None)
-        results = await self.pipeline.apply_photo(chosen, data, groups=mode in ("b", "g"), channels=mode in ("b", "c"))
-        self._photos.pop(event.sender_id, None)
-        lines = [
-            f"{'✓' if r['ok'] else '✗'} {r['name']}" + ("" if r["ok"] else f" — {r['problem']}") + (f" · {r['group']}" if r["group"] else "")
-            for r in results
-        ]
-        ok = sum(r["ok"] for r in results)
-        what = "guruhga" if mode == "g" else "kanalga"
-        await event.edit(f"🖼 Rasm: {ok} / {len(results)} {what} o'rnatildi.\n\n" + "\n".join(lines), buttons=None)
 
     async def _report_choice(self, event, kind: str) -> None:
         """Tanlangan davr bo'yicha hisobotni shu foydalanuvchiga yuboradi (admin — umumiy, menejer — o'z filiali)."""
@@ -468,19 +411,6 @@ class AdminBot:
         async def kb():
             return keyboard(is_admin, bool(mine), await is_paused())
 
-        if is_admin and text in ("/kanal_rasm", "/guruh_rasm"):
-            mode = "c" if text == "/kanal_rasm" else "g"
-            self._photo_mode[uid] = mode
-            where = "kanallarga" if mode == "c" else "kanallarga biriktirilgan guruhlarga"
-            await event.respond(f"Rasmni yuboring — keyin uni qaysi {where} qo'yishni tanlaysiz.\nBekor qilish: /bekor", buttons=await kb())
-            return
-        if is_admin and text == "/bekor" and uid in self._photo_mode:
-            self._photo_mode.pop(uid, None)
-            await event.respond("Rasm qo'yish bekor qilindi.", buttons=await kb())
-            return
-        if is_admin and getattr(event.message, "photo", None) and not text.startswith("/"):
-            await self._photo_menu(event, self._photo_mode.pop(uid, "b"))
-            return
 
         if is_admin and text in ("/stop", "/toxtat"):
             await set_paused(True)
@@ -553,9 +483,6 @@ class AdminBot:
         action, _, raw_id = event.data.decode().partition(":")
         if action == "rep":
             await self._report_choice(event, raw_id)
-            return
-        if action == "ph":
-            await self._photo_choice(event, raw_id)
             return
         if action == "pq":
             if event.sender_id not in settings.admin_ids:

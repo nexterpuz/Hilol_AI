@@ -1724,13 +1724,10 @@ def test_sunday_texts_sent_on_holiday_are_edited_to_holiday_texts(monkeypatch):
     assert all("якшанба" not in t and "yakshanba" not in t for t in edits.values())
 
 
-def test_photo_to_channels_and_linked_groups_via_bot():
-    """Admin botga rasm yuboradi → "Barcha kanal va guruhlarga" → har kanal va biriktirilgan guruhga avatar qo'yiladi."""
-    from sqlalchemy import update
+def test_photo_to_channel_and_linked_group():
+    """Kanal rasmi: faqat kanalga, faqat biriktirilgan guruhga yoki ikkalasiga; huquq yo'q bo'lsa tushunarli xato."""
     from telethon.tl import functions
 
-    from app import adminbot
-    from app.config import settings
     from app.pipeline import Pipeline
 
     class PhClient(Client):
@@ -1755,61 +1752,19 @@ def test_photo_to_channels_and_linked_groups_via_bot():
                 self.photos.append((ch, req.photo.file.data))
             return NS()
 
-    class Ev:
-        def __init__(self, sender, data=b"", photo=False):
-            self.sender_id, self.data, self.raw_text, self.out, self.edits, self.answers = sender, data, "", [], [], []
-            self.message = NS(contact=None, photo=photo, download_media=self._dl)
-
-        async def _dl(self, file=None):
-            return b"LOGO"
-
-        async def respond(self, text, buttons=None, **k):
-            self.out.append((text, buttons))
-
-        async def answer(self, text, alert=False):
-            self.answers.append(text)
-
-        async def edit(self, text, buttons=None, **k):
-            self.edits.append(text)
-
     c = PhClient()
-    bot = adminbot.AdminBot.__new__(adminbot.AdminBot)
-    bot._compose, bot._suggest, bot._photos, bot._photo_mode = {}, set(), {}, {}
-    bot.pipeline = Pipeline(c, "manba", None, premium=True)
-    admin = settings.admin_ids[0] if settings.admin_ids else 777
+    p = Pipeline(c, "manba", None, premium=True)
+    a, b = NS(name="PH-A", username="ph_a"), NS(name="PH-B", username="ph_b")
 
     async def run():
-        await init_db()
-        async with Session() as s:
-            await s.execute(update(Target).values(active=False))
-            s.add_all([Target(name="PH-A", username="ph_a"), Target(name="PH-B", username="ph_b"),
-                       Target(name="Hilol Nashr (lotin)", username="ph_lat", mirror=True)])
-            await s.commit()
-        old = list(settings.admin_ids)
-        settings.admin_ids[:] = [admin]
-        try:
-            menu = Ev(admin, photo=True)
-            await bot._on_message(menu)
-            click = Ev(admin, data=b"ph:all:b")
-            await bot._on_click(click)
-            # «👥 Guruhga rasm» tugmasi: faqat biriktirilgan guruhlarga
-            start = Ev(admin)
-            start.raw_text = adminbot.BTN_GR_PHOTO
-            await bot._on_message(start)
-            gmenu = Ev(admin, photo=True)
-            await bot._on_message(gmenu)
-            gclick = Ev(admin, data=b"ph:all:g")
-            await bot._on_click(gclick)
-        finally:
-            settings.admin_ids[:] = old
-        return menu, click, start, gmenu, gclick
+        both = await p.apply_photo([a], b"LOGO")
+        only_group = await p.apply_photo([a, b], b"G", channels=False)
+        only_channel = await p.apply_photo([b], b"C", groups=False)
+        return both, only_group, only_channel
 
-    menu, click, start, gmenu, gclick = asyncio.run(run())
-    assert "Rasmni yuboring" in start.out[0][0]
-    assert [b.text for b in gmenu.out[0][1][0]] == ["👥 Barcha guruhlarga"]
-    assert "1 / 2 guruhga" in gclick.edits[-1] and "biriktirilgan guruh yo'q" in gclick.edits[-1]
-    assert c.photos[-1] == ("group:ph_a_chat", b"LOGO") and len(c.photos) == 3  # kanallarga qayta qo'yilmadi
-    buttons = [b.text for row in menu.out[0][1] for b in row]
-    assert "🖼 Barcha kanal va guruhlarga" in buttons and "PH-A" in buttons and "Hilol Nashr (lotin)" not in buttons
-    assert c.photos[:2] == [("ph_a", b"LOGO"), ("group:ph_a_chat", b"LOGO")]
-    assert "1 / 2 kanalga" in click.edits[-1] and "guruh ✓" in click.edits[-1] and "huquqi yo" in click.edits[-1]
+    both, only_group, only_channel = asyncio.run(run())
+    assert c.photos == [("ph_a", b"LOGO"), ("group:ph_a_chat", b"LOGO"), ("group:ph_a_chat", b"G")]
+    assert both[0]["ok"] and both[0]["group"] == "guruh ✓"
+    assert only_group[0]["ok"] and not only_group[1]["ok"] and only_group[1]["problem"] == "biriktirilgan guruh yo'q"
+    assert not only_channel[0]["ok"] and "huquqi yo" in only_channel[0]["problem"]
+

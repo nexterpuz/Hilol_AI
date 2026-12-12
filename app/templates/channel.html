@@ -3,6 +3,7 @@
 <div class="row between"><h1>{{ t.name if t else "Yangi kanal" }}</h1><a class="btn" href="/channels">Orqaga</a></div>
 {% if saved %}<div class="note ok" role="status">Saqlandi.</div>{% endif %}
 {% if warning %}<div class="note warn" role="alert">{{ warning }}</div>{% endif %}
+{% if photo_ok %}<div class="note ok" role="status">{{ photo_ok }}</div>{% endif %}
 <form class="card" method="post" action="/channels/{{ t.id if t else 0 }}">
 <div class="grid">
 <div><label for="name">Nomi</label><input id="name" name="name" type="text" required value="{{ t.name if t }}"></div>
@@ -73,6 +74,19 @@
 <div class="row"><input id="link" name="link" type="text" required placeholder="https://t.me/Hilol_qoqon_test/15" style="flex:1 1 260px">
 <button class="btn" type="submit">Shablonni olish</button></div>
 <div class="muted">Joriy shablon to'liq almashtiriladi.</div>
+</form>
+<form class="card" method="post" action="/channels/{{ t.id }}/photo" enctype="multipart/form-data">
+<h2>Rasm yuklash</h2>
+<div class="muted">Kanal (yoki unga biriktirilgan guruh) rasmini — avatarini — o'zgartiradi. Kvadrat rasm, kamida 640×640 bo'lgani ma'qul (JPG yoki PNG). Agent akkaunti kanalda/guruhda «ma'lumotni o'zgartirish» huquqi bilan admin bo'lishi kerak.</div>
+<label for="photo">Rasm</label>
+<input id="photo" name="file" type="file" accept="image/jpeg,image/png" required>
+<label for="where">Qayerga</label>
+<select id="where" name="where">
+<option value="channel">Faqat kanalga</option>
+<option value="group">Faqat biriktirilgan guruhga</option>
+<option value="both">Kanal va guruhga</option>
+</select>
+<div class="row"><button class="btn primary" type="submit">Rasmni o'rnatish</button></div>
 </form>
 <form class="card" method="post" action="/channels/{{ t.id }}/delete" onsubmit="return confirm('Kanal va uning statistikasi o\'chiriladi. Davom etasizmi?')">
 <h2>Kanalni o'chirish</h2>

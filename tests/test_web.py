@@ -532,8 +532,8 @@ def test_channel_bios_template_preview_and_apply():
 
             return SimpleNamespace(username="Hilolnashr_qoqon_g") if username == "bio_q" else None
 
-        async def apply_photo(self, targets, data, groups=True):
-            self.photo = ([t.username for t in targets], data, groups)
+        async def apply_photo(self, targets, data, groups=True, channels=True):
+            self.photo = ([t.username for t in targets], data, groups, channels)
             return [{"name": t.name, "ok": True, "problem": "", "group": "guruh ✓" if groups else ""} for t in targets]
 
     async def seed():
@@ -570,9 +570,13 @@ def test_channel_bios_template_preview_and_apply():
     assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res and "guruh ✓" in res
     assert pipe.bios["group:Hilolnashr_qoqon_g"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali guruhi\n\n📢 Kanal: @bio_q\n\n"
                                                      "📩 Murojaat uchun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")
-    # rasm: bitta kanalga, guruhi bilan
-    c.post("/bios/photo", data={"target": str(qid), "groups": "1"}, files={"file": ("logo.png", b"PNGDATA", "image/png")})
-    assert pipe.photo == (["bio_q"], b"PNGDATA", True) and "Rasmni o" in c.get("/bios").text
+    # rasm: kanal sozlamasi sahifasidan, bittalab
+    assert "Rasm yuklash" in c.get(f"/channels/{qid}").text and "Rasmni o" not in c.get("/bios").text
+    c.post(f"/channels/{qid}/photo", data={"where": "both"}, files={"file": ("logo.png", b"PNGDATA", "image/png")})
+    assert pipe.photo == (["bio_q"], b"PNGDATA", True, True)
+    assert "Kanal rasmi o" in c.get(f"/channels/{qid}").text
+    c.post(f"/channels/{qid}/photo", data={"where": "group"}, files={"file": ("logo.png", b"G", "image/png")})
+    assert pipe.photo == (["bio_q"], b"G", True, False)
 
     async def cleanup():
         async with Session() as s:
