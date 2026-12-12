@@ -565,10 +565,10 @@ def test_channel_bios_template_preview_and_apply():
     assert "‹biriktirilgan guruh›" in page2 and '_guruh"' not in page2  # guruh ustuni yo'q, ko'rinishda belgi
     c.post("/bios", data={**form, "apply": "1"})
     res = c.get("/bios").text
-    assert pipe.bios["bio_q"] == ("«Hilol nashr» naşriyotining Qo‘qon filiali\n\n👥 Guruh: @Hilolnashr_qoqon_g\n\n"
+    assert pipe.bios["bio_q"] == ("«Hilol nashr» naşriyotining Qöqon filiali\n\n👥 Guruh: @Hilolnashr_qoqon_g\n\n"
                                   "📩 Murojaat uçun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")  # telefon aloqa blokidan
     assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res and "guruh ✓" in res
-    assert pipe.bios["group:Hilolnashr_qoqon_g"] == ("«Hilol nashr» naşriyotining Qo‘qon filiali guruhi\n\n📢 Kanal: @bio_q\n\n"
+    assert pipe.bios["group:Hilolnashr_qoqon_g"] == ("«Hilol nashr» naşriyotining Qöqon filiali guruhi\n\n📢 Kanal: @bio_q\n\n"
                                                      "📩 Murojaat uçun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")
     # rasm: kanal sozlamasi sahifasidan, bittalab
     assert "Rasm yuklash" in c.get(f"/channels/{qid}").text and "Rasmni o" not in c.get("/bios").text
