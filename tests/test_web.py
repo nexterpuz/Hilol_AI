@@ -511,8 +511,9 @@ def test_channel_bios_template_preview_and_apply():
     from app.pipeline import DEFAULT_BIO_TEMPLATE, default_filial, render_bio
 
     assert default_filial(Target(name="«Hilol Nashr» Qo'qon")) == "Qo'qon"
-    text = render_bio(DEFAULT_BIO_TEMPLATE, {"filial": "Qo'qon", "murojaat": "@Hilol_Qoqon", "guruh": ""})
-    assert text == "«Hilol nashr» nashriyotining Qo'qon filiali\n\nMurojaat uchun: @Hilol_Qoqon"  # guruh bo'sh — qatori tushib qoldi
+    text = render_bio(DEFAULT_BIO_TEMPLATE, {"filial": "Qo'qon", "murojaat": "@Hilol_Qoqon", "guruh": "", "telefon": "+998 90 939 29 27"})
+    assert text == ("«Hilol nashr» nashriyotining Qo'qon filiali\n\n📩 Murojaat uchun: @Hilol_Qoqon\n\n"
+                    "📞 Telefon: +998 90 939 29 27")  # guruh bo'sh — qatori tushib qoldi
     assert "taplink" not in DEFAULT_BIO_TEMPLATE.lower() and "{sahifa}" not in DEFAULT_BIO_TEMPLATE
 
     class BioPipeline(FakePipeline):
@@ -530,7 +531,9 @@ def test_channel_bios_template_preview_and_apply():
         await init_db()
         async with Session() as s:
             await s.execute(update(Target).values(active=False))
-            a, b = Target(name="«Hilol Nashr» Qo'qon", username="bio_q"), Target(name="Hilol Nashr | Jizzax", username="bio_noright")
+            a = Target(name="«Hilol Nashr» Qo'qon", username="bio_q",
+                       template_html="Buyurtma berish uchun\n🤙 +998-90-939-29-27\n👤 @Hilol_qoqon\n📍 Manzil: Qo'qon")
+            b = Target(name="Hilol Nashr | Jizzax", username="bio_noright")
             m = Target(name="Hilol Nashr (lotin)", username="bio_lat", mirror=True)
             s.add_all([a, b, m])
             await s.commit()
@@ -543,14 +546,16 @@ def test_channel_bios_template_preview_and_apply():
     page = c.get("/bios").text
     assert "Kanal tavsiflari" in page and "bio_q" in page and "bio_lat" not in page
     assert 'value="Qo&#39;qon"' in page  # filial nomi kanal nomidan olindi
+    assert 'value="+998 90 939 29 27"' in page and 'value="@Hilol_qoqon"' in page  # aloqa blokidan
     form = {"template": DEFAULT_BIO_TEMPLATE,
-            f"{qid}_filial": "Qo‘qon", f"{qid}_murojaat": "@Hilol_Qoqon", f"{qid}_guruh": "@Hilolnashr_qoqon",
-            f"{jid}_filial": "Jizzax", f"{jid}_murojaat": "@hilolnashr_admin", f"{jid}_guruh": ""}
+            f"{qid}_filial": "Qo‘qon", f"{qid}_murojaat": "@Hilol_Qoqon", f"{qid}_guruh": "@Hilolnashr_qoqon", f"{qid}_telefon": "",
+            f"{jid}_filial": "Jizzax", f"{jid}_murojaat": "@hilolnashr_admin", f"{jid}_guruh": "", f"{jid}_telefon": ""}
     c.post("/bios", data=form)
     assert "Jizzax filiali" in c.get("/bios").text and not pipe.bios  # saqlash Telegram'ga yubormaydi
     c.post("/bios", data={**form, "apply": "1"})
     res = c.get("/bios").text
-    assert pipe.bios["bio_q"] == "«Hilol nashr» nashriyotining Qo‘qon filiali\n\nMurojaat uchun: @Hilol_Qoqon\n\nGuruh: @Hilolnashr_qoqon"
+    assert pipe.bios["bio_q"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali\n\n👥 Guruh: @Hilolnashr_qoqon\n\n"
+                                  "📩 Murojaat uchun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")  # telefon aloqa blokidan
     assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res
 
     async def cleanup():

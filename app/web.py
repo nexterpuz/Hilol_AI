@@ -862,7 +862,7 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
     # ---------- kanal tavsiflari ----------
 
     async def _bios():
-        from .pipeline import DEFAULT_BIO_TEMPLATE, default_filial, render_bio
+        from .pipeline import DEFAULT_BIO_TEMPLATE, default_bio_values, render_bio
 
         async with Session() as s:
             row = await s.get(Setting, "bio_template")
@@ -870,7 +870,8 @@ def create_app(agent=None, on_shutdown=None) -> FastAPI:
         template = row.value if row is not None and row.value.strip() else DEFAULT_BIO_TEMPLATE
         items = []
         for t in targets:
-            values = {"filial": default_filial(t), **(t.bio_vars or {})}
+            saved = {k: v for k, v in (t.bio_vars or {}).items() if (v or "").strip()}
+            values = {**default_bio_values(t), **saved}  # bo'sh qoldirilgan maydon aloqa blokidan to'ldiriladi
             text = render_bio(template, values)
             items.append({"t": t, "v": values, "text": text, "len": len(text)})
         return template, items

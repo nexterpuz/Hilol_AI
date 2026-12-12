@@ -313,11 +313,12 @@ def daytime(t: datetime) -> datetime:
 # ---------- kanal tavsifi (bio) ----------
 
 BIO_LIMIT = 255  # Telegram kanal tavsifi chegarasi
-BIO_FIELDS = {"filial": "Filial nomi", "murojaat": "Murojaat uchun", "guruh": "Guruh"}
+BIO_FIELDS = {"filial": "Filial nomi", "guruh": "Guruh", "murojaat": "Murojaat uchun", "telefon": "Telefon"}
 DEFAULT_BIO_TEMPLATE = (
     "«Hilol nashr» nashriyotining {filial} filiali\n\n"
-    "Murojaat uchun: {murojaat}\n\n"
-    "Guruh: {guruh}"
+    "👥 Guruh: {guruh}\n\n"
+    "📩 Murojaat uchun: {murojaat}\n\n"
+    "📞 Telefon: {telefon}"
 )
 
 
@@ -325,6 +326,19 @@ def default_filial(target) -> str:
     """Kanal nomidan filial nomi: "«Hilol Nashr» Qo'qon" → "Qo'qon"."""
     name = re.sub(r"(?i)[«»\"|]|hilol\s*nashr|filiali?", " ", getattr(target, "name", "") or "")
     return " ".join(name.split())
+
+
+def default_bio_values(target) -> dict:
+    """Kanal nomi va aloqa blokidan oldindan to'ldiriladigan qiymatlar: filial, murojaat (👤 @...), telefon (+998 ...)."""
+    tpl = re.sub(r"<[^>]+>", "", getattr(target, "template_html", "") or "")
+    out = {"filial": default_filial(target)}
+    m = re.search(r"👤\s*(@\w+)", tpl)
+    if m:
+        out["murojaat"] = m.group(1)
+    m = re.search(r"\+?998[\s\-()]*(\d{2})[\s\-()]*(\d{3})[\s\-]*(\d{2})[\s\-]*(\d{2})", tpl)
+    if m:
+        out["telefon"] = "+998 {} {} {} {}".format(*m.groups())
+    return out
 
 
 def render_bio(template: str, values: dict) -> str:
