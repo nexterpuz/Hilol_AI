@@ -1768,3 +1768,38 @@ def test_photo_to_channel_and_linked_group():
     assert only_group[0]["ok"] and not only_group[1]["ok"] and only_group[1]["problem"] == "biriktirilgan guruh yo'q"
     assert not only_channel[0]["ok"] and "huquqi yo" in only_channel[0]["problem"]
 
+
+
+def test_head_store_closure_goes_only_to_mirror(monkeypatch):
+    """"Бугун ва эртага бош дўконимиз ишламайди" — filiallarga chiqmaydi, menejer ham admin ham so'ralmaydi; lotin kanaliga chiqadi.
+    Bosh do'kondagi tadbir esa avvalgidek menejerdan so'raladi."""
+    from sqlalchemy import update
+
+    from app.pipeline import Pipeline
+
+    async def no_ai(*a, **k):
+        return None
+
+    monkeypatch.setattr(ai, "analyze", no_ai)
+    closure = "✨ Бугун ва эртага бош дўконимиз ишламайди\n\n⏺ Бошқа дўконларимиз одатдаги тартибда ишлайди.\n\n📍 Манзилларимиз\n\n@hilolnashr"
+    event = "📣 Эртага бош дўконимизда муаллиф билан учрашув бўлади\n\n@hilolnashr"
+    store, bot = {2701: mk(2701, closure), 2702: mk(2702, event)}, Bot()
+    c = Client(store)
+
+    async def run():
+        await init_db()
+        async with Session() as s:
+            await s.execute(update(Target).values(active=False))
+            s.add_all([Target(name="HS-M", username="hs_m", manager_ids={"7910": "1"}), Target(name="HS-N", username="hs_n"),
+                       Target(name="Hilol Nashr (lotin)", username="hs_lat", mirror=True, latin=True)])
+            await s.commit()
+        p = Pipeline(c, "manba", bot, premium=True)
+        await p.on_new([store[2701]])
+        first = (list(c.sent), [m for m in bot.msgs if isinstance(m, tuple)])
+        await p.on_new([store[2702]])
+        return first, [m for m in bot.msgs if isinstance(m, tuple)][len(first[1]):]
+
+    (sent, asks), later = asyncio.run(run())
+    assert [t for t, _, _ in sent if t.startswith("hs_")] == ["hs_lat"]
+    assert not [m for m in asks if str(m[-1]).startswith("hs_") or m[0] == "ask"]
+    assert any(m[0] == "branch" and m[2] == "hs_m" for m in later)  # bosh do'kon tadbiri — menejerdan

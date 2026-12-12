@@ -60,6 +60,12 @@ VACANCY_WORDS = (
     "ишга қабул, ishga qabul, ишга таклиф, ishga taklif"
 )
 DEFAULT_ASK_WORDS = ""  # admin o'zi qo'shadi (panel: Qoidalar)
+# Bosh do'konning ish tartibi ("Бугун бош дўконимиз ишламайди"): faqat bosh kanal va to'liq nusxa kanali uchun,
+# filiallarga chiqmaydi va hech kimdan so'ralmaydi. Bosh do'kondagi tadbirlar esa menejerlardan so'raladi.
+HEAD_CLOSURE_WORDS = (
+    "ишламай, ишлайди, ёпиқ, дам олади, дам олиш, иш вақти, иш тартиби, "
+    "ishlamay, ishlaydi, yopiq, dam oladi, dam olish, ish vaqti, ish tartibi"
+)
 # Bosh kanal loyihalari: post biror filialga aniq bog'lanmagan bo'lsa, faqat bosh kanalda (va to'liq nusxa kanalida) qoladi.
 # "Бухорода «Китобхонлик мактаби» бошланди" kabi shaharga tegishli post esa o'sha filialga chiqaveradi.
 DEFAULT_MAIN_ONLY_WORDS = "китобхонлик мактаби, kitobxonlik maktabi"
@@ -694,6 +700,9 @@ class Pipeline:
                     action, reason, quiet = "skip", "Post boshqa filialga tegishli", True
                 elif scope == "own" and t.mode != "manual":
                     pass  # aynan shu filialga tegishli e'lon: tadbir so'zi bo'lsa ham so'ramasdan chiqadi
+                elif scope == "head" and t.mode != "manual" and ask_word_in(text, HEAD_CLOSURE_WORDS):
+                    # Bosh do'konning ish tartibi: filiallarga tegishli emas — jim o'tkaziladi
+                    action, reason, quiet, branch, local = "skip", "Bosh do'kon ish tartibi: faqat bosh kanal uchun", True, False, False
                 elif scope == "head" and t.mode != "manual" and t.manager_ids:
                     # Bosh do'kon tadbiri/e'loni: filial kanaliga joylashni filial menejeri hal qiladi
                     action, reason, quiet, branch, local = "ask", "Filial tasdig'i kutilmoqda", False, True, "head"
