@@ -512,7 +512,7 @@ def test_channel_bios_template_preview_and_apply():
 
     assert default_filial(Target(name="«Hilol Nashr» Qo'qon")) == "Qo'qon"
     text = render_bio(DEFAULT_BIO_TEMPLATE, {"filial": "Qo'qon", "murojaat": "@Hilol_Qoqon", "guruh": "", "telefon": "+998 90 939 29 27"})
-    assert text == ("«Hilol nashr» nashriyotining Qo'qon filiali\n\n📩 Murojaat uchun: @Hilol_Qoqon\n\n"
+    assert text == ("«Hilol nashr» naşriyotining Qo'qon filiali\n\n📩 Murojaat uçun: @Hilol_Qoqon\n\n"
                     "📞 Telefon: +998 90 939 29 27")  # guruh bo'sh — qatori tushib qoldi
     assert "taplink" not in DEFAULT_BIO_TEMPLATE.lower() and "{sahifa}" not in DEFAULT_BIO_TEMPLATE
 
@@ -554,7 +554,7 @@ def test_channel_bios_template_preview_and_apply():
     c.post("/login", data={"username": "admin", "password": "sinov-parol"})
     page = c.get("/bios").text
     assert "Kanal tavsiflari" in page and "bio_q" in page and "bio_lat" not in page
-    assert 'value="Qo&#39;qon"' in page  # filial nomi kanal nomidan olindi
+    assert 'value="Qöqon"' in page  # filial nomi kanal nomidan olindi, yangi lotinda
     assert 'value="+998 90 939 29 27"' in page and 'value="@Hilol_qoqon"' in page  # aloqa blokidan
     form = {"template": DEFAULT_BIO_TEMPLATE,
             f"{qid}_filial": "Qo‘qon", f"{qid}_murojaat": "@Hilol_Qoqon", f"{qid}_telefon": "",
@@ -565,11 +565,11 @@ def test_channel_bios_template_preview_and_apply():
     assert "‹biriktirilgan guruh›" in page2 and '_guruh"' not in page2  # guruh ustuni yo'q, ko'rinishda belgi
     c.post("/bios", data={**form, "apply": "1"})
     res = c.get("/bios").text
-    assert pipe.bios["bio_q"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali\n\n👥 Guruh: @Hilolnashr_qoqon_g\n\n"
-                                  "📩 Murojaat uchun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")  # telefon aloqa blokidan
+    assert pipe.bios["bio_q"] == ("«Hilol nashr» naşriyotining Qo‘qon filiali\n\n👥 Guruh: @Hilolnashr_qoqon_g\n\n"
+                                  "📩 Murojaat uçun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")  # telefon aloqa blokidan
     assert "1 / 2 kanal yangilandi" in res and "huquqi yo" in res and "guruh ✓" in res
-    assert pipe.bios["group:Hilolnashr_qoqon_g"] == ("«Hilol nashr» nashriyotining Qo‘qon filiali guruhi\n\n📢 Kanal: @bio_q\n\n"
-                                                     "📩 Murojaat uchun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")
+    assert pipe.bios["group:Hilolnashr_qoqon_g"] == ("«Hilol nashr» naşriyotining Qo‘qon filiali guruhi\n\n📢 Kanal: @bio_q\n\n"
+                                                     "📩 Murojaat uçun: @Hilol_Qoqon\n\n📞 Telefon: +998 90 939 29 27")
     # rasm: kanal sozlamasi sahifasidan, bittalab
     assert "Rasm yuklash" in c.get(f"/channels/{qid}").text and "Rasmni o" not in c.get("/bios").text
     c.post(f"/channels/{qid}/photo", data={"where": "both"}, files={"file": ("logo.png", b"PNGDATA", "image/png")})

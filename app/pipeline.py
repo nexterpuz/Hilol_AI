@@ -316,10 +316,11 @@ BIO_LIMIT = 255  # Telegram kanal tavsifi chegarasi
 # Panelda qo'lda to'ldiriladigan maydonlar. {guruh} — "qo'llash" paytida kanalga biriktirilgan guruhdan olinadi.
 BIO_FIELDS = {"filial": "Filial nomi", "murojaat": "Murojaat uchun", "telefon": "Telefon"}
 GROUP_PREVIEW = "‹biriktirilgan guruh›"
+# Yangi lotin alifbosida (ö, ğ, ş, ç); «Hilol nashr» brendi va @username'lar o'zgarmaydi
 DEFAULT_BIO_TEMPLATE = (
-    "«Hilol nashr» nashriyotining {filial} filiali\n\n"
+    "«Hilol nashr» naşriyotining {filial} filiali\n\n"
     "👥 Guruh: {guruh}\n\n"
-    "📩 Murojaat uchun: {murojaat}\n\n"
+    "📩 Murojaat uçun: {murojaat}\n\n"
     "📞 Telefon: {telefon}"
 )
 
@@ -331,11 +332,20 @@ def default_filial(target) -> str:
 
 
 DEFAULT_GROUP_BIO_TEMPLATE = (
-    "«Hilol nashr» nashriyotining {filial} filiali guruhi\n\n"
+    "«Hilol nashr» naşriyotining {filial} filiali guruhi\n\n"
     "📢 Kanal: {kanal}\n\n"
-    "📩 Murojaat uchun: {murojaat}\n\n"
+    "📩 Murojaat uçun: {murojaat}\n\n"
     "📞 Telefon: {telefon}"
 )
+
+
+def to_new_latin(text: str) -> str:
+    """Eski lotin → yangi lotin: o' → ö, g' → ğ, sh → ş, ch → ç (filial nomlari uchun: "Marg'ilon" → "Marğilon")."""
+    text = re.sub(r"[ʻʼ‘’`]", "'", text or "")
+    for old, new in (("O'", "Ö"), ("o'", "ö"), ("G'", "Ğ"), ("g'", "ğ"), ("Sh", "Ş"), ("SH", "Ş"), ("sh", "ş"),
+                     ("Ch", "Ç"), ("CH", "Ç"), ("ch", "ç")):
+        text = text.replace(old, new)
+    return text
 
 
 def _tg_problem(e: Exception) -> str:
@@ -354,7 +364,7 @@ def _tg_problem(e: Exception) -> str:
 def default_bio_values(target) -> dict:
     """Kanal nomi va aloqa blokidan oldindan to'ldiriladigan qiymatlar: filial, murojaat (👤 @...), telefon (+998 ...)."""
     tpl = re.sub(r"<[^>]+>", "", getattr(target, "template_html", "") or "")
-    out = {"filial": default_filial(target)}
+    out = {"filial": to_new_latin(default_filial(target))}
     m = re.search(r"👤\s*(@\w+)", tpl)
     if m:
         out["murojaat"] = m.group(1)
