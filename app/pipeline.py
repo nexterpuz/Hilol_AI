@@ -360,6 +360,14 @@ def _tg_problem(e: Exception) -> str:
     low = text.lower()
     if "not modified" in low:
         return ""
+    wait = getattr(e, "seconds", None)
+    if wait is None:
+        m = re.search(r"wait of (\d+) seconds", low)
+        wait = int(m.group(1)) if m else None
+    if wait:
+        minutes = max(1, -(-int(wait) // 60))
+        return (f"Telegram qisqa vaqtda juda ko'p o'zgartirish bo'lgani uchun {minutes} daqiqa kutishni so'radi — "
+                "shundan keyin qayta urinib ko'ring")
     if "admin" in low or "rights" in low or "forbidden" in low:
         return "agent akkauntida «ma'lumotni o'zgartirish» huquqi yo'q"
     if "crop_size_small" in low or "photo_invalid" in low:
