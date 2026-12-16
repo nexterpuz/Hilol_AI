@@ -327,3 +327,20 @@ def test_flood_wait_message_is_friendly():
 
     msg = _tg_problem(RuntimeError("A wait of 661 seconds is required (caused by EditPhotoRequest)"))
     assert "12 daqiqa" in msg and "qayta urinib" in msg
+
+
+def test_video_cover_is_kept_when_copying():
+    from types import SimpleNamespace as NS
+
+    from telethon.tl import types
+
+    from app.pipeline import input_media
+
+    doc = types.Document(id=1, access_hash=2, file_reference=b"r", date=None, mime_type="video/mp4", size=10, dc_id=2, attributes=[])
+    cover = types.Photo(id=5, access_hash=6, file_reference=b"c", date=None, sizes=[], dc_id=2)
+    with_cover = NS(media=types.MessageMediaDocument(document=doc, video=True, video_cover=cover, video_timestamp=3))
+    out = input_media(with_cover)
+    assert isinstance(out, types.InputMediaDocument) and out.video_cover.id == 5 and out.video_timestamp == 3 and out.id.id == 1
+    plain = NS(media=types.MessageMediaDocument(document=doc, video=True))
+    assert input_media(plain) is plain.media  # muqovasiz video avvalgidek
+    assert input_media(NS(media="media-1")) == "media-1"

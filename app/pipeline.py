@@ -12,7 +12,8 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from telethon import TelegramClient
 from telethon.tl import functions, types
-from telethon.tl.types import MessageMediaWebPage
+from telethon import utils as tg_utils
+from telethon.tl.types import MessageMediaDocument, MessageMediaWebPage
 
 from . import ai, ocr, rules as fallback
 from .config import settings
@@ -411,6 +412,19 @@ def render_bio(template: str, values: dict) -> str:
             line = line.replace("{" + k + "}", values[k].strip())
         lines.append(line)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def input_media(msg):
+    """Yuborish uchun media. Videoning alohida muqovasi (обложка) va boshlanish vaqti saqlanadi:
+    Telegram ularni videodan alohida saqlaydi va oddiy uzatishda tushib qoladi."""
+    media = getattr(msg, "media", None)
+    cover, start = getattr(media, "video_cover", None), getattr(media, "video_timestamp", None)
+    if isinstance(media, MessageMediaDocument) and (cover or start):
+        return types.InputMediaDocument(
+            id=tg_utils.get_input_document(media.document), spoiler=getattr(media, "spoiler", None),
+            video_cover=tg_utils.get_input_photo(cover) if cover else None, video_timestamp=start,
+        )
+    return media
 
 
 def media_kind(msg) -> str | None:
@@ -957,12 +971,12 @@ class Pipeline:
                 )
             elif len(files) == 1:
                 sent = await self.client.send_file(
-                    target.username, files[0].media, caption=text,
+                    target.username, input_media(files[0]), caption=text,
                     formatting_entities=ents, silent=target.silent, schedule=schedule_at,
                 )
             else:
                 sent = await self.client.send_file(
-                    target.username, [m.media for m in files],
+                    target.username, [input_media(m) for m in files],
                     caption=[text if m.id == cap.id else "" for m in files],
                     formatting_entities=[ents if m.id == cap.id else [] for m in files],
                     silent=target.silent, schedule=schedule_at,
@@ -1415,7 +1429,7 @@ class Pipeline:
             try:
                 await self.client.edit_message(
                     target.username, d.target_msg_ids[idx], text, formatting_entities=ents,
-                    file=msg.media if media_changed else None,
+                    file=input_media(msg) if media_changed else None,
                 )
                 updated += 1
             except Exception as e:
