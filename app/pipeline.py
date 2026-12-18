@@ -950,8 +950,16 @@ class Pipeline:
                 row.status, row.reason = "rejected", "Bo'sh post: matn ham, fayl ham yo'q"
                 await s.commit()
             return False
+        if not fits(text, bool(files), self.premium) and not self.premium:
+            # Premium agent ulangandan keyin olingan bo'lishi mumkin: holatni Telegram'dan qayta tekshiramiz
+            try:
+                me = await self.client.get_me()
+                self.premium = bool(getattr(me, "premium", False))
+            except Exception:
+                log.exception("Premium holatini tekshirib bo'lmadi")
         if not fits(text, bool(files), self.premium):
-            await self._fail(delivery_id, target, "Matn Telegram limitidan uzun (Premium kerak yoki qisqartirish)")
+            limit = "4096" if self.premium else "1024 (Premium bilan 4096)"
+            await self._fail(delivery_id, target, f"Matn Telegram limitidan uzun: rasm/video izohi {limit} belgigacha bo'ladi — postni qisqartiring")
             return False
         # Yuborishni "band qilamiz": ikki marta bosilgan tugma yoki parallel chaqiruv ikkinchi nusxa chiqarmaydi
         async with Session() as s:

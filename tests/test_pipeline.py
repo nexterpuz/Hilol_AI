@@ -1803,3 +1803,37 @@ def test_head_store_closure_goes_only_to_mirror(monkeypatch):
     assert [t for t, _, _ in sent if t.startswith("hs_")] == ["hs_lat"]
     assert not [m for m in asks if str(m[-1]).startswith("hs_") or m[0] == "ask"]
     assert any(m[0] == "branch" and m[2] == "hs_m" for m in later)  # bosh do'kon tadbiri — menejerdan
+
+
+def test_long_caption_album_goes_out_when_agent_has_premium(monkeypatch):
+    """Post 34366: 2 394 belgili izohli albom. Agent Premium'ni ulangandan keyin olgan: bot holatni qayta tekshiradi va yuboradi."""
+    from sqlalchemy import update
+
+    from app.pipeline import Pipeline
+
+    monkeypatch.setattr(ai, "analyze", fake_analyze)
+    long = "📣 18 декабрь – халқаро араб тили куни!\n\n" + "\n".join(f"{i}. «Араб тили дарслиги» – {i}0 000 сўм" for i in range(1, 70)) + "\n\n@hilolnashr"
+    assert 2048 < len(long) < 4000
+    store = {2801: mk(2801, long, grouped=77, photo_id=2801), 2802: mk(2802, "", grouped=77, photo_id=2802)}
+
+    class PremiumClient(Client):
+        async def get_me(self):
+            return NS(premium=True)
+
+    c, bot = PremiumClient(store), Bot()
+
+    async def run():
+        await init_db()
+        async with Session() as s:
+            await s.execute(update(Target).values(active=False))
+            s.add(Target(name="LC", username="lc_1", mode="auto"))
+            await s.commit()
+        p = Pipeline(c, "manba", bot, premium=False)
+        await p.on_new([store[2801], store[2802]])
+        return p.premium
+
+    premium = asyncio.run(run())
+    assert premium is True
+    sent = [x for x in c.sent if x[0] == "lc_1"]
+    assert len(sent) == 1 and isinstance(sent[0][2], list) and len(sent[0][2]) == 2
+    assert not [m for m in bot.msgs if isinstance(m, str) and "limit" in m]

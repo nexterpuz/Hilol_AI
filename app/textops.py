@@ -12,7 +12,7 @@ from telethon.extensions import html
 from telethon.helpers import add_surrogate, del_surrogate
 
 CAPTION_LIMIT = 1024
-CAPTION_LIMIT_PREMIUM = 2048
+CAPTION_LIMIT_PREMIUM = 4096  # Telegram: caption_length_limit_premium (avval 2048 edi)
 TEXT_LIMIT = 4096
 
 

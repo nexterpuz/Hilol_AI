@@ -344,3 +344,11 @@ def test_video_cover_is_kept_when_copying():
     plain = NS(media=types.MessageMediaDocument(document=doc, video=True))
     assert input_media(plain) is plain.media  # muqovasiz video avvalgidek
     assert input_media(NS(media="media-1")) == "media-1"
+
+
+def test_premium_caption_limit_is_4096():
+    # Haqiqiy post (34366): 31 ta kitob ro'yxati, izoh 2 394 belgi — Premium bilan sig'adi
+    assert fits("a" * 2394, has_media=True, premium=True)
+    assert fits("a" * 4096, has_media=True, premium=True) and not fits("a" * 4097, has_media=True, premium=True)
+    assert not fits("a" * 2394, has_media=True, premium=False)
+
